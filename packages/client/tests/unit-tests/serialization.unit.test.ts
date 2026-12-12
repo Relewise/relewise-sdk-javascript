@@ -1,5 +1,6 @@
 import {
-    DataValueFactory, PopularProductsBuilder, ProblemDetailsError, ProductSearchBuilder, Recommender,
+    ContentSearchBuilder, DataValueFactory, PopularProductsBuilder, ProblemDetailsError,
+    ProductCategorySearchBuilder, ProductSearchBuilder, Recommender,
     RelewiseClient, SearchCollectionBuilder, Searcher, SerializationFormat, Tracker, UserFactory,
 } from '../../src';
 import { decode, encode } from '../../src/serialization/messagepack/codec';
@@ -86,6 +87,22 @@ test('preserves unknown request properties using JSON before dispatch', async ()
     await new Searcher('dataset', 'key').searchProducts(extended);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][1]?.body).toBe(JSON.stringify(extended));
+});
+
+test('selects JSON for facets missing a .NET result tag, including in batches', async () => {
+    const send = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));
+    const searcher = new Searcher('dataset', 'key');
+    const content = new ContentSearchBuilder(settings).facets(f => f.addContentDataObjectFacet('key')).build();
+    const category = new ProductCategorySearchBuilder(settings).facets(f => f.addProductCategoryDataObjectFacet('key')).build();
+    const batch = new SearchCollectionBuilder().addRequest(request).addRequest(content).build();
+    await searcher.searchContents(content);
+    await searcher.searchProductCategories(category);
+    await searcher.batch(batch);
+    expect(send.mock.calls.map(([, init]) => init?.body)).toEqual([content, category, batch].map(x => JSON.stringify(x)));
+
+    const supported = new ProductSearchBuilder(settings).facets(f => f.addProductDataObjectFacet('key', 'Product')).build();
+    await searcher.searchProducts(supported);
+    expect(send.mock.calls[3][1]?.headers).toMatchObject({ Accept: binary });
 });
 
 test('honors explicit JSON responses and rejects corrupted binary responses without retries', async () => {

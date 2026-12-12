@@ -4,6 +4,8 @@ using MessagePack;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using Relewise.Client.DataTypes;
+using Relewise.Client.DataTypes.Search.Facets.Queries;
+using Relewise.Client.DataTypes.Search.Facets.Result;
 
 // Run from packages/client. Only follow types reachable from actual SDK operations.
 var assembly = typeof(DataValue).Assembly;
@@ -86,6 +88,14 @@ string Visit(Type type)
         throw new NotSupportedException($"Custom formatter for {type}");
 
     var unions = type.GetCustomAttributes<UnionAttribute>(false).OrderBy(u => u.Key).ToArray();
+    if (type == typeof(Facet))
+    {
+        // A facet without a registered result subtype is serialized as nil by the server.
+        // Omit those request tags so the whole operation selects JSON before dispatch.
+        var results = typeof(FacetResult).GetCustomAttributes<UnionAttribute>(false)
+            .Select(u => u.SubType.Name).ToHashSet();
+        unions = unions.Where(u => results.Contains(u.SubType.Name + "Result")).ToArray();
+    }
     if (type.IsEnum)
         contracts[name] = new { values = Enum.GetNames(type).ToDictionary(n => n, n => Convert.ToInt32(Enum.Parse(type, n))) };
     else if (unions.Length > 0)

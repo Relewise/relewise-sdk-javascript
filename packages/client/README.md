@@ -24,5 +24,7 @@ the local option for tenant-specific settings. Resetting the shared default affe
 
 If a proxy only accepts JSON, set the format to `'json'`. For operations, properties or subtypes
 outside the generated binary contract, the SDK chooses JSON before sending the request.
+This includes searches and batches containing content or product-category data object facets,
+whose result types lack MessagePack tags in Relewise.Client 1.333.0.
 It never retries a failed request in another format. OAuth token requests and JSON problem details
 are independent of this setting.

@@ -39,6 +39,16 @@ export default [
         output: [
 	        { file: 'dist/tracker.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
         ],
-        plugins: [typescript({ tsconfig: './tsconfig.json' })],
+        plugins: [
+            {
+                name: 'tracking-contracts',
+                resolveId(source, importer) {
+                    if (source.endsWith('/generated/contracts')) {
+                        return this.resolve(source.replace(/contracts$/, 'tracking'), importer);
+                    }
+                },
+            },
+            typescript({ tsconfig: './tsconfig.json' }),
+        ],
     },
 ];

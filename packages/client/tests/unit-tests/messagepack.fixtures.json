@@ -1,0 +1,151 @@
+{
+  "search": "3AAawMDAkaJlbpGjREtLmsDAwICAgMDAwMCkdGVzdMCRkZIDlsLAwMDAkqFBoULAwMDAwMAACsDAwMDA3AAQwMDAwMDAwMDAwJLAwMDAwMDAwMDA",
+  "order": "lsDAwMDAmsDAmsDAwICAgMDAwMCSpTk5Ljk1o0RLS5GWmqFBwMDAwMDAwMDAwMDKQAAAAKU5OS45NcChMadkZWZhdWx0wMCCpG5hbWUApEJsw6WjaWRzB5LLQAAAAAAAAADLQAwAAAAAAAA=",
+  "response": "nMDAwMABwMCR3AAXoUGpQmzDpSDwn6eiwMABwISlUHJpY2UEkqQ0Ljk5o0RLS6ZDb2xvcnMGkqRibHVlo3JlZKdEZXRhaWxzCpGBqUF2YWlsYWJsZQLDpldlaWdodAHLQCkAAAAAAADAwJKS1/8dU1MAZ3YCJXgDwMClNDIuNTXAwMDAwMCQwMDAkZGSCpYGwMDAkaNhYmOQwMDA",
+  "batch": "mMDAwMDAwMCRkgGcwMDAwAHAwJHcABehQalCbMOlIPCfp6LAwAHAhKVQcmljZQSSpDQuOTmjREtLpkNvbG9ycwaSpGJsdWWjcmVkp0RldGFpbHMKkYGpQXZhaWxhYmxlAsOmV2VpZ2h0ActAKQAAAAAAAMDAkpLX/x1TUwBndgIleAPAwKU0Mi41NcDAwMDAwJDAwMCRkZIKlgbAwMCRo2FiY5DAwMA=",
+  "expected": {
+    "results": [
+      {
+        "productId": "A",
+        "displayName": "Blå 🧢",
+        "rank": 1,
+        "data": {
+          "Price": {
+            "type": "Money",
+            "value": {
+              "$type": "Relewise.Client.DataTypes.Money, Relewise.Client",
+              "amount": 4.99,
+              "currency": {
+                "value": "DKK"
+              }
+            },
+            "isCollection": false
+          },
+          "Colors": {
+            "type": "StringList",
+            "value": {
+              "$type": "System.Collections.Generic.List`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib",
+              "$values": [
+                "blue",
+                "red"
+              ]
+            },
+            "isCollection": true
+          },
+          "Details": {
+            "type": "Object",
+            "value": {
+              "$type": "Relewise.Client.DataTypes.DataObject, Relewise.Client",
+              "data": {
+                "Available": {
+                  "type": "Boolean",
+                  "value": true,
+                  "isCollection": false
+                }
+              }
+            },
+            "isCollection": false
+          },
+          "Weight": {
+            "type": "Double",
+            "value": 12.5,
+            "isCollection": false
+          }
+        },
+        "viewedByUser": {
+          "mostRecentlyViewedUtc": "2025-01-02T03:04:05.123+02:00",
+          "totalNumberOfTimesViewed": 3
+        },
+        "salesPrice": 42.55
+      }
+    ],
+    "facets": {
+      "items": [
+        {
+          "$type": "Relewise.Client.DataTypes.Search.Facets.Result.BrandFacetResult, Relewise.Client",
+          "selected": [
+            "abc"
+          ],
+          "available": [],
+          "field": "Brand"
+        }
+      ]
+    },
+    "hits": 1
+  },
+  "expectedBatch": {
+    "responses": [
+      {
+        "$type": "Relewise.Client.Responses.Search.ProductSearchResponse, Relewise.Client",
+        "results": [
+          {
+            "productId": "A",
+            "displayName": "Blå 🧢",
+            "rank": 1,
+            "data": {
+              "Price": {
+                "type": "Money",
+                "value": {
+                  "$type": "Relewise.Client.DataTypes.Money, Relewise.Client",
+                  "amount": 4.99,
+                  "currency": {
+                    "value": "DKK"
+                  }
+                },
+                "isCollection": false
+              },
+              "Colors": {
+                "type": "StringList",
+                "value": {
+                  "$type": "System.Collections.Generic.List`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib",
+                  "$values": [
+                    "blue",
+                    "red"
+                  ]
+                },
+                "isCollection": true
+              },
+              "Details": {
+                "type": "Object",
+                "value": {
+                  "$type": "Relewise.Client.DataTypes.DataObject, Relewise.Client",
+                  "data": {
+                    "Available": {
+                      "type": "Boolean",
+                      "value": true,
+                      "isCollection": false
+                    }
+                  }
+                },
+                "isCollection": false
+              },
+              "Weight": {
+                "type": "Double",
+                "value": 12.5,
+                "isCollection": false
+              }
+            },
+            "viewedByUser": {
+              "mostRecentlyViewedUtc": "2025-01-02T03:04:05.123+02:00",
+              "totalNumberOfTimesViewed": 3
+            },
+            "salesPrice": 42.55
+          }
+        ],
+        "facets": {
+          "items": [
+            {
+              "$type": "Relewise.Client.DataTypes.Search.Facets.Result.BrandFacetResult, Relewise.Client",
+              "selected": [
+                "abc"
+              ],
+              "available": [],
+              "field": "Brand"
+            }
+          ]
+        },
+        "hits": 1
+      }
+    ]
+  }
+}

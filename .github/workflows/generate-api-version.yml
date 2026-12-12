@@ -71,6 +71,15 @@ jobs:
       - name: Generate API contracts from published Swagger
         run: npm run gen-api
 
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Verify pinned MessagePack contracts
+        run: |
+          npm run gen-messagepack
+          git diff --exit-code -- src/serialization/generated tests/unit-tests/messagepack.fixtures.json
+
       - name: Check generated changes
         id: changes
         shell: pwsh

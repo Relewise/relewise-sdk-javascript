@@ -1,8 +1,13 @@
 import version from './version';
 import { isInvalidTokenResponse } from './oauthChallenge';
 import { OAuthClientCredentials, OAuthTokenProvider } from './oauthTokenProvider';
+import { getSerializer, prepareRequest, SerializationFormat, Serializer } from './serialization/serializer';
+
+export type { SerializationFormat } from './serialization/serializer';
 
 export interface RelewiseClientOptions {
+    /** Overrides the shared serialization default for this client. */
+    serialization?: SerializationFormat;
     serverUrl?: string;
     cache?: RequestCache;
 }
@@ -57,6 +62,9 @@ function isValidOAuthServerUrl(serverUrl: string): boolean {
 }
 
 export abstract class RelewiseClient {
+    /** Applies to subsequently constructed clients. Set to undefined to restore MessagePack. */
+    public static defaultSerialization?: SerializationFormat;
+    private readonly serializer: Serializer;
     protected readonly datasetId: string;
     protected readonly apiKey: string;
     private readonly _serverUrl: string = 'https://api.relewise.com';
@@ -71,6 +79,7 @@ export abstract class RelewiseClient {
         if (!datasetId) throw new Error('Dataset id cannot be null or empty. Please contact Relewise if you don\'t have an account already or would like a free demo license');
 
         this.datasetId = datasetId;
+        this.serializer = getSerializer(options?.serialization ?? RelewiseClient.defaultSerialization ?? 'messagepack');
         this.apiKey = typeof credentials === 'string' ? credentials : '';
 
         if (typeof credentials === 'string') {
@@ -98,14 +107,16 @@ export abstract class RelewiseClient {
 
     protected async request<TRequest, TResponse>(name: string, data: TRequest, options?: RelewiseRequestOptions): Promise<TResponse | undefined> {
         const requestUrl = this.createRequestUrl(this._serverUrl, this.datasetId, this._urlPath, name);
-        const body = JSON.stringify(data);
+        const { serializer, body } = prepareRequest(this.serializer, name, data);
+        let response: Response;
 
         try {
             const send = (authorization: string) => globalThis.fetch(requestUrl, {
                 method: 'POST',
                 headers: {
                     Authorization: authorization,
-                    'Content-Type': 'application/json',
+                    'Content-Type': serializer.contentType,
+                    Accept: serializer.contentType,
                     'X-Relewise-Version': version.tag,
                 },
                 body,
@@ -114,7 +125,6 @@ export abstract class RelewiseClient {
                 cache: this.cache,
             });
 
-            let response: Response;
             if (this._oauthTokenProvider) {
                 const tokenEndpoint = this.createRequestUrl(this._serverUrl, this.datasetId, 'oauth/token');
                 let token = await this._oauthTokenProvider.getToken(tokenEndpoint, undefined, options?.abortSignal);
@@ -141,12 +151,11 @@ export abstract class RelewiseClient {
 
                 throw new ProblemDetailsError(`Error when calling the Relewise API.\n\nTitle: ${response.statusText}\nStatus: ${response.status}\n${details}\nRead more in the details property if there is error response or look in the network tab.`, responseMessage);
             }
-
-            return await this.parseJson<TResponse>(response);
-
         } catch (err) {
             this.handleRequestError(err);
         }
+
+        return serializer.deserialize<TResponse>(name, response);
     }
 
     private createRequestUrl(baseUrl: string, ...segments: string[]) {
@@ -200,14 +209,5 @@ export abstract class RelewiseClient {
 
         console.error(errorMessage);
         throw new Error(errorMessage);
-    }
-
-
-    private async parseJson<T>(response: Response): Promise<T | undefined> {
-        try {
-            return await response.json();
-        } catch {
-            return undefined;
-        }
     }
 }

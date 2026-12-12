@@ -4,10 +4,23 @@ The following tasks are available for `npm run`:
 
 - `dev`: Run Rollup in watch mode to detect changes to files during development
 - `gen-api`: Generate all project specific Typescript interfaces from the swagger.json definitions file (should be run before build:types)
+- `gen-messagepack`: Generate the binary contracts and cross-language test fixtures using the .NET 10 SDK.
 - `build`: Run Rollup to build a production release distributable
 - `build:types`: Run Microsoft API Extractor to rollup a types declaration (`d.ts`) file 
 - `docs`: Run TypeDoc for TSDoc generated documentation in the "*docs/*" folder
 - `clean`: Remove all build artifacts
+
+## Updating the binary contracts
+
+Run `npm run gen-messagepack` from `packages/client` after updating the pinned Relewise.Client
+version in `tools/MessagePackGenerator/MessagePackGenerator.csproj` or adding SDK operations.
+Commit both generated modules and `tests/unit-tests/messagepack.fixtures.json`. The generator
+follows the request and response types used by both packages. It separates tracking contracts
+so the standalone tracker can omit the other models and the response decoder.
+
+Swagger remains the source of the public TypeScript models. Run `npm run gen-api` and `npm test`
+to check property coverage. If a custom .NET formatter changes, update the matching code in
+`src/serialization/messagepack` and extend the .NET fixtures before publishing.
 
 ## Development
 

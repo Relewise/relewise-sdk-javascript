@@ -17,6 +17,18 @@ function baseProductBuilder() {
     });
 };
 
+test('JSON and MessagePack return the same seeded product, prices and nested data', async () => {
+    const request = baseProductBuilder()
+        .filters(f => f.addProductIdFilter('1'))
+        .setSelectedProductProperties({ displayName: true, pricing: true, allData: true })
+        .build();
+    const json = new Searcher(DATASET_ID!, API_KEY!, { serverUrl: SERVER_URL, serialization: 'json' });
+    const expected = await json.searchProducts(request);
+    const actual = await searcher.searchProducts(request);
+    expect(expected?.results?.[0]?.productId).toBe('1');
+    expect(actual?.results).toStrictEqual(expected?.results);
+});
+
 test('ProductSearch: Relevance modifier without conditions', async () => {
 
     const request: ProductSearchRequest = baseProductBuilder()

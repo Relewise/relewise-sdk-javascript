@@ -18,7 +18,7 @@ async function checkImport(imports, limit) {
         plugins: [{
             name: 'storefront',
             resolveId: id => id === 'storefront' ? id : null,
-            load: id => id === 'storefront' ? `export { ${imports} } from './${pkg.browser}';` : null,
+            load: id => id === 'storefront' ? `export { ${imports} } from '${pkg.exports['.'].browser}';` : null,
         }],
     });
     try {

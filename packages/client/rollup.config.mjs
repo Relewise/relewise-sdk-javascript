@@ -11,7 +11,7 @@ export default [
         input: 'src/index.ts',
         output: {
             name: 'Relewise',
-            file: 'dist/browser/relewise-client.js',
+            file: pkg.browser,
             format: 'umd',
             sourcemap: true,
         },
@@ -28,7 +28,21 @@ export default [
         input: 'src/index.ts',
         output: [
             { file: pkg.main, format: 'cjs', sourcemap: true },
-            { file: pkg.module, format: 'es', sourcemap: true },
+            {
+                file: pkg.module, format: 'es', sourcemap: true,
+                // Legacy browser default imports expect the UMD namespace. Keep it separate
+                // so named imports can still discard unused clients and their contracts.
+                plugins: [{
+                    name: 'browser-entry',
+                    generateBundle() {
+                        this.emitFile({
+                            type: 'asset',
+                            fileName: 'browser.js',
+                            source: "export * from './relewise-client.js';\nexport * as default from './relewise-client.js';\n",
+                        });
+                    },
+                }],
+            },
 	        { file: 'dist/relewise.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
         ],
         plugins: [

@@ -11,7 +11,8 @@ export interface RelewiseClientOptions {
     /** Overrides the shared serialization default for this client. */
     serialization?: SerializationFormat;
     serverUrl?: string;
-    cache?: RequestCache;
+    // Node's fetch types do not consistently expose the DOM RequestCache alias.
+    cache?: 'default' | 'force-cache' | 'no-cache' | 'no-store' | 'only-if-cached' | 'reload';
 }
 
 export interface RelewiseOAuthClientOptions extends RelewiseClientOptions {

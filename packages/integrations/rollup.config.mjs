@@ -15,7 +15,8 @@ export default [
             { file: pkg.module, format: 'es', sourcemap: true },
         ],
         plugins: [
-            typescript({ tsconfig: './tsconfig.json' }),
+            // Publishing installs dependencies only in integrations, even for shared codec sources.
+            typescript({ tsconfig: './tsconfig.json', paths: { tslib: ['./node_modules/tslib/tslib.d.ts'] } }),
             json(),
             resolve(),
             commonjs(),

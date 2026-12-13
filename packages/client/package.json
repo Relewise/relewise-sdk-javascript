@@ -17,8 +17,26 @@
   ],
   "main": "dist/cjs/relewise-client.js",
   "module": "dist/esm/relewise-client.js",
-  "browser": "dist/esm/relewise-client.js",
+  "browser": "dist/browser/relewise-client.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": "./dist/esm/browser.js",
+      "node": "./dist/cjs/relewise-client.js",
+      "module": "./dist/esm/relewise-client.js",
+      "default": "./dist/cjs/relewise-client.js"
+    },
+    "./package": "./package.json",
+    "./dist": { "types": "./dist/index.d.ts" },
+    "./dist/index": { "types": "./dist/index.d.ts" },
+    "./dist/browser/relewise-client": "./dist/browser/relewise-client.js",
+    "./dist/cjs/relewise-client": "./dist/cjs/relewise-client.js",
+    "./dist/esm/relewise-client": "./dist/esm/relewise-client.js",
+    "./dist/relewise.min": "./dist/relewise.min.js",
+    "./dist/tracker.min": "./dist/tracker.min.js",
+    "./*": "./*"
+  },
   "files": [
     "dist"
   ],

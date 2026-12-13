@@ -1,0 +1,108 @@
+const assert = require('node:assert/strict');
+const { readFileSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { runInNewContext } = require('node:vm');
+const { gzipSync } = require('node:zlib');
+const webpack = require('webpack');
+const esbuild = require('esbuild');
+const { rollup } = require('rollup');
+const { nodeResolve } = require('@rollup/plugin-node-resolve');
+const commonjs = require('@rollup/plugin-commonjs');
+
+async function bundleWebpack(entry, dir, moduleFirst) {
+    const compiler = webpack({
+        mode: 'production', target: 'web', entry, context: dir,
+        output: { path: dir, filename: 'app.js' },
+        module: { strictExportPresence: true },
+        resolve: moduleFirst ? { mainFields: ['module', 'main'] } : {},
+        performance: false,
+    });
+    const stats = await new Promise((resolve, reject) => {
+        compiler.run((error, result) => compiler.close(() => error ? reject(error) : resolve(result)));
+    });
+    assert.ok(!stats.hasErrors() && !stats.hasWarnings(), stats.toString({ all: false, errors: true, warnings: true }));
+    return readFileSync(join(dir, 'app.js'), 'utf8');
+}
+
+async function bundleRollup(entry, dir, moduleFirst) {
+    const bundle = await rollup({
+        input: entry,
+        plugins: [nodeResolve({ browser: !moduleFirst }), commonjs({ transformMixedEsModules: true })],
+        onwarn(warning) { throw new Error(warning.message); },
+    });
+    try {
+        return (await bundle.generate({ format: 'iife' })).output[0].code;
+    } finally {
+        await bundle.close();
+    }
+}
+
+async function bundleEsbuild(entry, dir, moduleFirst) {
+    const result = await esbuild.build({
+        entryPoints: [entry], bundle: true, platform: 'browser', write: false, minify: true,
+        mainFields: moduleFirst ? ['module', 'main'] : undefined,
+    });
+    assert.deepEqual(result.warnings, []);
+    return result.outputFiles[0].text;
+}
+
+async function check(dir, source, expected, { moduleFirst = false, excluded, budget } = {}) {
+    const entry = join(dir, 'entry.js');
+    writeFileSync(entry, source);
+    for (const bundle of [bundleWebpack, bundleRollup, bundleEsbuild]) {
+        const code = await bundle(entry, dir, moduleFirst);
+        const context = { TextEncoder, TextDecoder, URL, Response };
+        context.window = context.self = context;
+        runInNewContext(code, context);
+        assert.equal(await context.result, expected, bundle.name);
+        if (excluded) assert.ok(!excluded.test(code), `${bundle.name} retained unrelated contracts`);
+        if (budget && bundle === bundleEsbuild) {
+            const size = gzipSync(code).length;
+            console.log(`esbuild consumer: ${size} bytes gzipped`);
+            assert.ok(size <= budget, `Exceeded ${budget} bytes gzipped`);
+        }
+    }
+}
+
+exports.checkBrowser = async dir => {
+    await check(dir, `
+        import sdk, { Tracker } from '@relewise/client';
+        import * as namespace from '@relewise/client';
+        const required = require('@relewise/client');
+        globalThis.result = typeof Tracker === 'function' && sdk.Tracker === Tracker
+            && namespace.Tracker === Tracker && required.Tracker === Tracker;
+    `, true);
+    await check(dir, `
+        import { Tracker } from '@relewise/client';
+        globalThis.result = typeof Tracker;
+    `, 'function', { excluded: /UserQuery|BatchedTrackingRequest|ProductSearchRequest/, budget: 8000 });
+    await check(dir, `
+        import { RelewiseClient, Searcher } from '@relewise/client';
+        import { Integrator } from '@relewise/integrations';
+        globalThis.result = [Integrator, RelewiseClient, Searcher].every(type => typeof type === 'function');
+    `, true, { budget: 26000 });
+};
+
+exports.checkPeer = async (dir, format, moduleFirst) => {
+    await check(dir, `
+        import { RelewiseClient } from '@relewise/client';
+        import { Integrator } from '@relewise/integrations';
+        const client = new Integrator('dataset', 'key');
+        globalThis.result = client instanceof RelewiseClient;
+    `, true, { moduleFirst, excluded: /ProductSearchRequest/, budget: 14000 });
+    await check(dir, `
+        import { RelewiseClient } from '@relewise/client';
+        import { DataAccessor } from '@relewise/integrations';
+        const formats = [];
+        globalThis.fetch = async (_, options) => {
+            formats.push(options.headers['Content-Type']);
+            return new Response(null, { status: 204 });
+        };
+        globalThis.result = (async () => {
+            await new DataAccessor('dataset', 'key').queryUsers({ criteria: [] });
+            RelewiseClient.defaultSerialization = 'json';
+            await new DataAccessor('dataset', 'key').queryUsers({ criteria: [] });
+            return formats.join(',');
+        })();
+    `, format + ',application/json', { moduleFirst });
+};

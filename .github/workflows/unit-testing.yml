@@ -84,6 +84,11 @@ jobs:
         name: Build
       - run: node tests/shared-client.cjs
         name: Check shared client configuration in the published bundle
+      - name: Test packed SDKs in independent consumer projects
+        run: |
+          npm run build:types
+          npm --prefix ../client/tests/compatibility ci --ignore-scripts
+          npm --prefix ../client/tests/compatibility test
       - run: npm test
         name: Unit tests
       - run: npm run integration-test

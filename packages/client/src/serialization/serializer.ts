@@ -6,7 +6,7 @@ export type SerializationFormat = 'json' | 'messagepack';
 
 export interface Serializer {
     readonly contentType: string;
-    serialize(operation: string, data: unknown): BodyInit;
+    serialize(operation: string, data: unknown): NonNullable<RequestInit['body']>;
     deserialize<T>(operation: string, response: Response): Promise<T | undefined>;
 }
 

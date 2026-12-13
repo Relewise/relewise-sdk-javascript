@@ -57,7 +57,8 @@ test('Facet result', async() => {
     const result = await json.searchProductCategories(request);
     expect(result?.facets).toBeDefined();
     // The pinned client predates this result tag. Exercise the binary response as soon as it is available.
-    const binary = searcher.searchProductCategories(request);
+    const messagePack = new Searcher(DATASET_ID!, API_KEY!, { serverUrl: SERVER_URL, serialization: 'messagepack' });
+    const binary = messagePack.searchProductCategories(request);
     if (Object.values(modelNames).includes('ProductCategoryDataObjectFacetResult')) {
         expect((await binary)?.facets).toStrictEqual(result?.facets);
     } else {

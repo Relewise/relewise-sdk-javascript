@@ -33,6 +33,14 @@ function install(name, clientSpec, integrationsSpec, clientFormat, integrationFo
     return dir;
 }
 
+function checkExports(name, releasedDir, candidateDir) {
+    const released = createRequire(join(releasedDir, 'package.json'))(name);
+    const candidate = createRequire(join(candidateDir, 'package.json'))(name);
+    for (const key of Object.keys(released)) {
+        assert.equal(typeof candidate[key], typeof released[key], `${name} changed or removed ${key}`);
+    }
+}
+
 function checkScripts(dir) {
     const load = createRequire(join(dir, 'package.json'));
     const pkg = load('@relewise/client/package.json');
@@ -90,9 +98,11 @@ async function test() {
     await checkPeer(pair, binary, false);
 
     // Check independent upgrades, including the oldest supported stable peer.
-    install('released-integrations', sdk, '@relewise/integrations@1.2.0', binary, json, 'bundled');
+    const previous = install('released-integrations', sdk, '@relewise/integrations@1.2.0', binary, json, 'bundled');
+    checkExports('@relewise/integrations', previous, pair);
     for (const version of ['2.29.0', '2.30.0']) {
         const dir = install('client-' + version, '@relewise/client@' + version, integrations, json, json);
+        checkExports('@relewise/client', dir, pair);
         await checkPeer(dir, json, true);
     }
 }

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { gzipSync } = require('node:zlib');
 const { rollup } = require('rollup');
+const { nodeResolve } = require('@rollup/plugin-node-resolve');
 const terser = require('@rollup/plugin-terser');
 const pkg = require('../package.json');
 
@@ -19,7 +20,8 @@ async function checkImport(imports, limit) {
             name: 'storefront',
             resolveId: id => id === 'storefront' ? id : null,
             load: id => id === 'storefront' ? `export { ${imports} } from '${pkg.exports['.'].browser}';` : null,
-        }],
+        }, nodeResolve({ browser: true })],
+        onwarn(warning) { throw new Error(warning.message); },
     });
     try {
         const { output: [chunk] } = await bundle.generate({ format: 'umd', name: 'Relewise', plugins: [terser()] });

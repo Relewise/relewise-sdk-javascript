@@ -1,7 +1,7 @@
 import ts from 'typescript';
-import { search, tracking, recommendations, integrations, modelNames, dataValueTags } from '../../src/serialization/generated/contracts';
-import { decode, encode } from '../../src/serialization/messagepack/codec';
-import { RequestWriter } from '../../src/serialization/messagepack/writer';
+import { search, tracking, recommendations, integrations, modelNames, dataValueTags } from '../../../serialization/src/generated/contracts';
+import { decode, encode } from '../../../serialization/src/messagepack/codec';
+import { RequestWriter } from '../../../serialization/src/messagepack/writer';
 
 // Use non-default values so a missing field cannot pass by returning its constructor default.
 const deprecatedValues: Record<string, unknown> = {

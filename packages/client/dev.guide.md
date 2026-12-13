@@ -1,3 +1,21 @@
+## Building from a checkout
+
+Before building either SDK, build the shared runtime from `packages/serialization`.
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+Then run `npm ci`, `npm run build`, `npm run build:types` and `npm test` in the SDK package.
+The SDK lockfiles link to the sibling serialization directory for development. Their published
+manifests pin the same exact npm version so consumers can share one copy. Keep the two pins
+and the serializer version in sync when updating the lockfiles.
+
+After building all three packages, run `npm ci` and `npm test` from `packages/client/tests/compatibility`.
+These tests install local tarballs and exercise independent upgrades against released SDKs.
+
 ## Usage
 
 The following tasks are available for `npm run`:
@@ -14,13 +32,22 @@ The following tasks are available for `npm run`:
 
 Run `npm run gen-messagepack` from `packages/client` after updating the pinned Relewise.Client
 version in `tools/MessagePackGenerator/MessagePackGenerator.csproj` or adding SDK operations.
-Commit `src/serialization/generated/contracts.ts` and `tests/unit-tests/messagepack.fixtures.json`. The generator
+Commit `../serialization/src/generated/contracts.ts` and `tests/unit-tests/messagepack.fixtures.json`. The generator
 follows the request and response types used by both packages. It separates tracking contracts
 so the standalone tracker can omit the other models and the response decoder.
 
 Swagger remains the source of the public TypeScript models. Run `npm run gen-api` and `npm test`
 to check property coverage. If a custom .NET formatter changes, update the matching code in
-`src/serialization/messagepack` and extend the .NET fixtures before publishing.
+`../serialization/src/messagepack` and extend the .NET fixtures before publishing.
+Rebuild the serializer after regenerating contracts or changing the codec.
+
+## Release order
+
+When the runtime or generated contracts change, release `serialization@<version>` first.
+The SDK release workflow checks both JavaScript builds against the published serializer.
+Release the matching client and integrations packages after that check can pass. Older
+client peers continue to use JSON. Applications using different serializer versions may
+bundle more than one copy until both SDKs are upgraded.
 
 ## Development
 

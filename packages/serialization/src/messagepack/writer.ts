@@ -1,6 +1,7 @@
 import { UnionContract, unsupported } from '../schema';
 
 export const assembly = ', Relewise.Client';
+export const discriminatorPrefix = 'Relewise.Client.';
 
 let utf8: TextEncoder | undefined;
 
@@ -145,7 +146,7 @@ export class RequestWriter extends Writer {
         if (!tags) {
             tags = new Map();
             for (const [tag, subtype] of contract.union.entries()) {
-                if (subtype) tags.set(subtype[1] + assembly, tag);
+                if (subtype) tags.set(discriminatorPrefix + subtype[1] + assembly, tag);
             }
             unionTags.set(contract, tags);
         }

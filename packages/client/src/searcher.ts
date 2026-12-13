@@ -1,5 +1,4 @@
-import { search } from './serialization/generated/contracts';
-import { messagePack } from './serialization/serializer';
+import { searchSerializer } from '@relewise/serialization';
 import { RelewiseClient, RelewiseClientOptions, RelewiseOAuthClientOptions, RelewiseRequestOptions } from './relewise.client';
 import { OAuthClientCredentials } from './oauthTokenProvider';
 import { 
@@ -15,10 +14,8 @@ import {
     SearchTermPredictionResponse,
 } from './models/data-contracts';
 
-const serializer = /*#__PURE__*/ messagePack(search);
-
 export class Searcher extends RelewiseClient {
-    protected readonly messagePackSerializer = serializer;
+    protected readonly messagePackSerializer = searchSerializer;
 
     constructor(datasetId: string, apiKey: string, options?: RelewiseClientOptions);
     constructor(datasetId: string, credentials: OAuthClientCredentials, options: RelewiseOAuthClientOptions);

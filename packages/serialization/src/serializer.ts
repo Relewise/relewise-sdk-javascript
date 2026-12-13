@@ -13,12 +13,8 @@ export interface Serializer {
 export const json: Serializer = {
     contentType: 'application/json',
     serialize: (_, data) => JSON.stringify(data),
-    async deserialize(_, response) {
-        try {
-            return await response.json();
-        } catch {
-            return undefined;
-        }
+    deserialize(_, response) {
+        return response.json().catch(() => undefined);
     },
 };
 
@@ -27,8 +23,9 @@ export function messagePackWriter({ contracts, operations }: Registry, WriterTyp
     return {
         contentType: 'application/x-msgpack',
         serialize(operation, data) {
-            if (!Array.isArray(operations[operation])) unsupported(operation);
-            const [request, response] = operations[operation];
+            const contract = operations[operation];
+            if (!Array.isArray(contract)) unsupported(operation);
+            const [request, response] = contract;
             if (typeof TextEncoder !== 'function') unsupported('missing TextEncoder');
             if (response && typeof TextDecoder !== 'function') unsupported('missing TextDecoder');
             return encode(contracts, request, data, new WriterType());
@@ -39,14 +36,14 @@ export function messagePackWriter({ contracts, operations }: Registry, WriterTyp
 
 export function messagePack(registry: Registry): Serializer {
     const serializer = messagePackWriter(registry, RequestWriter);
-    serializer.deserialize = async function <T>(operation: string, response: Response) {
+    serializer.deserialize = function <T>(operation: string, response: Response) {
         const type = registry.operations[operation][1];
-        if (!type || response.status === 204) return undefined;
+        if (!type || response.status === 204) return Promise.resolve(undefined);
         if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === json.contentType) {
             return json.deserialize<T>(operation, response);
         }
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        return bytes.length ? decode<T>(registry.contracts, type, bytes) : undefined;
+        return response.arrayBuffer().then(buffer =>
+            buffer.byteLength ? decode<T>(registry.contracts, type, new Uint8Array(buffer)) : undefined);
     };
     return serializer;
 }

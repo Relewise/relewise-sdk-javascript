@@ -2,7 +2,7 @@
 import { Integrator, ProductCategoryUpdateBuilder } from '@relewise/integrations';
 import { Searcher, ProductCategorySearchBuilder, ProductCategorySearchRequest, UserFactory, GetProductCategoryFacet, DataValueFactory } from '../../src';
 import { test, expect } from '@jest/globals'
-import { modelNames } from '../../src/serialization/generated/contracts';
+import { modelNames } from '../../../serialization/src/generated/contracts';
 
 const { npm_config_API_KEY: API_KEY, npm_config_DATASET_ID: DATASET_ID, npm_config_SERVER_URL: SERVER_URL } = process.env;
 

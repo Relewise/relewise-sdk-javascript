@@ -2,10 +2,9 @@ import version from './version';
 import { debugState, disableDebug, enableDebug, startDebug } from './debug';
 import { isInvalidTokenResponse } from './oauthChallenge';
 import { OAuthClientCredentials, OAuthTokenProvider } from './oauthTokenProvider';
-import { json, SerializationFormat, Serializer } from './serialization/serializer';
-import { unsupported } from './serialization/schema';
+import { json, SerializationFormat, Serializer, unsupported } from '@relewise/serialization';
 
-export type { SerializationFormat } from './serialization/serializer';
+export type { SerializationFormat } from '@relewise/serialization';
 
 export interface RelewiseClientOptions {
     /** Overrides the shared serialization default for this client. */
@@ -83,7 +82,6 @@ export abstract class RelewiseClient {
     protected readonly datasetId: string;
     protected readonly apiKey: string;
     private readonly _serverUrl: string = 'https://api.relewise.com';
-    private readonly _urlPath: string = 'v1';
     private readonly _apiKeyHeader?: string;
     private readonly _oauthTokenProvider?: OAuthTokenProvider;
     private readonly cache: RequestCache = 'no-cache';
@@ -121,7 +119,7 @@ export abstract class RelewiseClient {
     }
 
     protected async request<TRequest, TResponse>(name: string, data: TRequest, options?: RelewiseRequestOptions): Promise<TResponse | undefined> {
-        const requestUrl = this.createRequestUrl(this._serverUrl, this.datasetId, this._urlPath, name);
+        const requestUrl = this.createRequestUrl(this._serverUrl, this.datasetId, 'v1', name);
         // Legacy subclasses without binary contracts default to JSON. An explicit choice always wins.
         const serializer = this.serialization === 'json' ? json : this.messagePackSerializer;
         if (serializer === json && this.serialization === 'messagepack') unsupported(name);

@@ -1,6 +1,6 @@
 {
   "projectFolder": ".",
-  "mainEntryPointFilePath": "<projectFolder>/build/integrations/src/index.d.ts",
+  "mainEntryPointFilePath": "<projectFolder>/build/index.d.ts",
   "bundledPackages": [],
   "compiler": {
     "tsconfigFilePath": "<projectFolder>/tsconfig.json",

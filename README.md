@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | [`@relewise/client`](packages/client) | [![npm version](https://img.shields.io/npm/v/@relewise%2Fclient.svg)](https://badge.fury.io/js/@relewise%2Fclient) | The official Relewise JS SDK |
 | [`@relewise/integrations`](packages/integrations) | [![npm version](https://img.shields.io/npm/v/@relewise%2Fintegrations.svg)](https://badge.fury.io/js/@relewise%2Fintegrations) | Helper package for managing entities |
+| [`@relewise/serialization`](packages/serialization) | Installed automatically | Shared JSON and MessagePack support for both SDKs |
 
 ## Installation 
 

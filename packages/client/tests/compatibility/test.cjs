@@ -1,4 +1,4 @@
-// Run npm ci && npm test here after building both packages and their declarations.
+// Run npm ci && npm test here after building all three packages and their declarations.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
@@ -9,6 +9,7 @@ const { runInNewContext } = require('node:vm');
 const { checkBrowser, checkPeer } = require('./bundlers.cjs');
 
 const client = resolve(__dirname, '../..');
+const serialization = resolve(client, '../serialization');
 const temp = mkdtempSync(join(tmpdir(), 'relewise-consumers-'));
 const json = 'application/json';
 const binary = 'application/x-msgpack';
@@ -22,12 +23,13 @@ function pack(dir) {
     return join(temp, npm(dir, 'pack', '--pack-destination', temp));
 }
 
-function install(name, clientSpec, integrationsSpec, clientFormat, integrationFormat, shared = 'shared') {
+function install(name, serializer, clientSpec, integrationsSpec, clientFormat, integrationFormat, shared = 'shared') {
     console.log('Testing', name);
     const dir = join(temp, name);
     mkdirSync(dir);
     writeFileSync(join(dir, 'package.json'), '{"private":true}');
-    npm(dir, 'install', '--no-audit', '--no-fund', '--no-package-lock', clientSpec, integrationsSpec);
+    // Supply the unpublished tarball in place of the registry version.
+    npm(dir, 'install', '--no-audit', '--no-fund', '--no-package-lock', serializer, clientSpec, integrationsSpec);
     copyFileSync(join(__dirname, 'runtime.mjs'), join(dir, 'runtime.mjs'));
     execFileSync(process.execPath, ['runtime.mjs', clientFormat, integrationFormat, shared], { cwd: dir, stdio: 'inherit' });
     return dir;
@@ -41,10 +43,14 @@ function checkExports(name, releasedDir, candidateDir) {
     }
 }
 
-function checkScripts(dir) {
+async function checkScripts(dir) {
     const load = createRequire(join(dir, 'package.json'));
     const pkg = load('@relewise/client/package.json');
     assert.equal(load('@relewise/client/package'), pkg);
+    const standalone = load.resolve('@relewise/client/dist/esm/relewise-client');
+    // A data URL cannot resolve bare imports, just like a direct CDN script without an import map.
+    const esm = await import('data:text/javascript;base64,' + readFileSync(standalone, 'base64'));
+    assert.equal(typeof esm.Tracker, 'function');
     for (const file of [pkg.main, pkg.module, pkg.browser, 'dist/relewise.min.js', 'dist/tracker.min.js']) {
         const path = load.resolve('@relewise/client/' + file);
         assert.equal(load.resolve('@relewise/client/' + file.slice(0, -3)), path);
@@ -87,10 +93,18 @@ function checkTypes(dir, ts, mode) {
 }
 
 async function test() {
+    const serializer = pack(serialization);
     const sdk = pack(client);
     const integrations = pack(resolve(client, '../integrations'));
-    const pair = install('candidate', sdk, integrations, binary, binary);
-    checkScripts(pair);
+    const pair = install('candidate', serializer, sdk, integrations, binary, binary);
+    const load = createRequire(join(pair, 'package.json'));
+    for (const name of ['@relewise/client', '@relewise/integrations']) {
+        const manifest = load(name + '/package.json');
+        assert.equal(manifest.dependencies['@relewise/serialization'], require('../../../serialization/package.json').version);
+        const fromSdk = createRequire(load.resolve(name));
+        assert.equal(fromSdk.resolve('@relewise/serialization'), load.resolve('@relewise/serialization'));
+    }
+    await checkScripts(pair);
     for (const ts of [require('typescript'), require('../../node_modules/typescript')]) {
         for (const mode of ['Bundler', 'NodeNext', 'NodeNext-SSR']) checkTypes(pair, ts, mode);
     }
@@ -98,10 +112,10 @@ async function test() {
     await checkPeer(pair, binary, false);
 
     // Check independent upgrades, including the oldest supported stable peer.
-    const previous = install('released-integrations', sdk, '@relewise/integrations@1.2.0', binary, json, 'bundled');
+    const previous = install('released-integrations', serializer, sdk, '@relewise/integrations@1.2.0', binary, json, 'bundled');
     checkExports('@relewise/integrations', previous, pair);
     for (const version of ['2.29.0', '2.30.0']) {
-        const dir = install('client-' + version, '@relewise/client@' + version, integrations, json, json);
+        const dir = install('client-' + version, serializer, '@relewise/client@' + version, integrations, json, json);
         checkExports('@relewise/client', dir, pair);
         await checkPeer(dir, json, true);
     }

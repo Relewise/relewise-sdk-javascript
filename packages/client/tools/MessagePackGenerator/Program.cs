@@ -18,7 +18,7 @@ var contracts = new Dictionary<string, object>();
 var names = new Dictionary<string, string>();
 var groups = new Dictionary<string, List<string>>();
 var clients = new Dictionary<string, SortedDictionary<string, string[]>>();
-const string output = "src/serialization/generated";
+const string output = "../serialization/src/generated";
 Directory.CreateDirectory(output);
 
 AddClient("tracking", "src/tracker.ts");
@@ -119,7 +119,14 @@ string Visit(Type type)
         // The array index is the wire tag. Leave holes for reserved or unsupported subtypes.
         var union = new string[unions[^1].Key + 1][];
         foreach (var item in unions)
-            union[item.Key] = [Visit(item.SubType), item.SubType.FullName!];
+        {
+            // The codec restores this common prefix verbatim when matching and returning $type.
+            const string prefix = "Relewise.Client.";
+            var discriminator = item.SubType.FullName!;
+            if (!discriminator.StartsWith(prefix, StringComparison.Ordinal))
+                throw new InvalidDataException($"Unexpected union discriminator {discriminator}");
+            union[item.Key] = [Visit(item.SubType), discriminator[prefix.Length..]];
+        }
         contracts[name] = new { union };
     }
     else

@@ -37,12 +37,15 @@ async function bundleRollup(entry, dir, moduleFirst) {
     }
 }
 
-async function bundleEsbuild(entry, dir, moduleFirst) {
+async function bundleEsbuild(entry, dir, moduleFirst, platform = 'browser') {
     const result = await esbuild.build({
-        entryPoints: [entry], bundle: true, platform: 'browser', write: false, minify: true,
+        entryPoints: [entry], bundle: true, platform, write: false, minify: true, metafile: true,
         mainFields: moduleFirst ? ['module', 'main'] : undefined,
     });
     assert.deepEqual(result.warnings, []);
+    const inputs = Object.keys(result.metafile.inputs);
+    assert.equal(inputs.filter(file => file.includes('@relewise/serialization/dist/')).length, 1,
+        `Expected a single serializer module in the ${platform} bundle`);
     return result.outputFiles[0].text;
 }
 
@@ -76,11 +79,21 @@ exports.checkBrowser = async dir => {
         import { Tracker } from '@relewise/client';
         globalThis.result = typeof Tracker;
     `, 'function', { excluded: /UserQuery|BatchedTrackingRequest|ProductSearchRequest/, budget: 8000 });
-    await check(dir, `
+    const mixed = `
         import { RelewiseClient, Searcher } from '@relewise/client';
         import { Integrator } from '@relewise/integrations';
         globalThis.result = [Integrator, RelewiseClient, Searcher].every(type => typeof type === 'function');
-    `, true, { budget: 26000 });
+    `;
+    await check(dir, mixed, true, { budget: 19500 });
+    // A module-first SSR build can combine the CommonJS client with ESM integrations.
+    const entry = join(dir, 'server.js');
+    writeFileSync(entry, mixed);
+    for (const moduleFirst of [true, false]) {
+        const code = await bundleEsbuild(entry, dir, moduleFirst, 'node');
+        const context = {};
+        runInNewContext(code, context);
+        assert.equal(context.result, true);
+    }
 };
 
 exports.checkPeer = async (dir, format, moduleFirst) => {

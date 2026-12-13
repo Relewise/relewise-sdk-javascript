@@ -40,10 +40,30 @@ jobs:
       - run: npm i -g npm@latest
         working-directory: ./packages/${{ env.PACKAGE_PATH }}
 
+      - name: Build the shared serializer
+        working-directory: ./packages/serialization
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Verify the SDK depends on the published serializer
+        if: ${{ env.PACKAGE_PATH != 'serialization' }}
+        working-directory: ./packages/${{ env.PACKAGE_PATH }}
+        run: |
+          version=$(node -p "require('../serialization/package.json').version")
+          test "$(node -p "require('./package.json').dependencies['@relewise/serialization']")" = "$version"
+          npm pack "@relewise/serialization@$version" --pack-destination "$RUNNER_TEMP" --ignore-scripts
+          tar -xzf "$RUNNER_TEMP/relewise-serialization-$version.tgz" -C "$RUNNER_TEMP"
+          cmp ../serialization/dist/index.mjs "$RUNNER_TEMP/package/dist/index.mjs"
+          cmp ../serialization/dist/index.cjs "$RUNNER_TEMP/package/dist/index.cjs"
+
       - run: npm ci
+        if: ${{ env.PACKAGE_PATH != 'serialization' }}
         working-directory: ./packages/${{ env.PACKAGE_PATH }}
 
       - run: npm run publish
+        if: ${{ env.PACKAGE_PATH != 'serialization' }}
         working-directory: ./packages/${{ env.PACKAGE_PATH }}
 
       - name: Determine NPM Tag

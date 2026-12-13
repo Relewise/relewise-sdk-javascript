@@ -6,15 +6,14 @@ import pkg from './package.json' with { type: "json" };
 import terser from '@rollup/plugin-terser';
 
 export default [
-    // browser-friendly UMD build
+    // Keep direct script URLs self-contained, including the original ESM file.
     {
         input: 'src/index.ts',
-        output: {
-            name: 'Relewise',
-            file: pkg.browser,
-            format: 'umd',
-            sourcemap: true,
-        },
+        output: [
+            { file: pkg.browser, format: 'umd', name: 'Relewise', sourcemap: true },
+            { file: 'dist/esm/relewise-client.js', format: 'es', sourcemap: true },
+            { file: 'dist/relewise.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
+        ],
         plugins: [
             typescript({ tsconfig: './tsconfig.json' }),
             json(),
@@ -23,9 +22,10 @@ export default [
         ],
     },
 
-    // CommonJS (for Node) and ES module (for bundlers) build.
+    // npm consumers share one codec and one set of contracts with @relewise/integrations.
     {
         input: 'src/index.ts',
+        external: ['@relewise/serialization'],
         output: [
             { file: pkg.main, format: 'cjs', sourcemap: true },
             {
@@ -38,23 +38,22 @@ export default [
                         this.emitFile({
                             type: 'asset',
                             fileName: 'browser.js',
-                            source: "export * from './relewise-client.js';\nexport * as default from './relewise-client.js';\n",
+                            source: "export * from './shared.js';\nexport * as default from './shared.js';\n",
                         });
                     },
                 }],
             },
-	        { file: 'dist/relewise.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
         ],
-        plugins: [
-            typescript({ tsconfig: './tsconfig.json' })],
+        plugins: [typescript({ tsconfig: './tsconfig.json' })],
     },
     {
         input: 'src/tracker-minification.ts',
         output: [
-	        { file: 'dist/tracker.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
+            { file: 'dist/tracker.min.js', format: 'umd', name: 'Relewise', plugins: [terser({ compress: { passes: 2 } })] },
         ],
         plugins: [
             typescript({ tsconfig: './tsconfig.json' }),
+            resolve(),
         ],
     },
 ];

@@ -3,9 +3,9 @@ import {
     ProductCategorySearchBuilder, ProductSearchBuilder, Recommender,
     RelewiseClient, SearchCollectionBuilder, Searcher, SerializationFormat, Tracker, UserFactory,
 } from '../../src';
-import { decode, encode } from '../../src/serialization/messagepack/codec';
-import { RequestWriter } from '../../src/serialization/messagepack/writer';
-import { search, tracking, recommendations, integrations, modelNames } from '../../src/serialization/generated/contracts';
+import { decode, encode } from '../../../serialization/src/messagepack/codec';
+import { RequestWriter } from '../../../serialization/src/messagepack/writer';
+import { search, tracking, recommendations, integrations, modelNames } from '../../../serialization/src/generated/contracts';
 
 const fixtures = require('./messagepack.fixtures.json');
 const settings = { language: 'en', currency: 'DKK', displayedAtLocation: 'test', user: UserFactory.anonymous() };

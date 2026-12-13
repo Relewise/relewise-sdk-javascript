@@ -41,7 +41,12 @@ jobs:
       - name: Verify generated MessagePack contracts and interoperability fixtures
         run: |
           npm run gen-messagepack
-          git diff --exit-code -- src/serialization/generated tests/unit-tests/messagepack.fixtures.json
+          git diff --exit-code -- ../serialization/src/generated tests/unit-tests/messagepack.fixtures.json
+      - name: Build and test the shared serializer
+        run: |
+          npm --prefix ../serialization ci
+          npm --prefix ../serialization run build
+          npm --prefix ../serialization test
       - run: npm run build
         name: Build
       - run: node tests/browser-bundles.cjs
@@ -76,6 +81,8 @@ jobs:
         name: Install dependencies
       - name: Test against the client from this checkout
         run: |
+          npm --prefix ../serialization ci
+          npm --prefix ../serialization run build
           npm --prefix ../client ci
           npm --prefix ../client run build
           npm --prefix ../client run build:types

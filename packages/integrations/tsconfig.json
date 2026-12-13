@@ -3,7 +3,7 @@
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "node",
-    "rootDir": "..",
+    "rootDir": "./src",
     "strict": true,
     "target": "es6",
     "baseUrl": ".",

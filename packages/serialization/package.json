@@ -1,0 +1,36 @@
+{
+  "name": "@relewise/serialization",
+  "version": "1.0.0",
+  "description": "Shared wire formats and generated contracts for the Relewise JavaScript SDKs.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Relewise/relewise-sdk-javascript.git",
+    "directory": "packages/serialization"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": "./dist/index.mjs",
+      "node": "./dist/index.cjs",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "rollup -c",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@rollup/plugin-typescript": "12.3.0",
+    "rollup": "4.64.6",
+    "tslib": "2.8.1",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,6 +1,6 @@
 import { Contracts, Field, unsupported } from '../schema';
 import { Reader } from './reader';
-import { assembly, Writer } from './writer';
+import { assembly, discriminatorPrefix, Writer } from './writer';
 
 // DataValueFormatter writes the tag and payload consecutively. Declaration order is the wire
 // tag, checked against every generated .NET enum value in messagepackContracts.unit.test.ts.
@@ -204,7 +204,7 @@ function read(contracts: Contracts, reader: Reader, type: string, depth: number)
         if (reader.array() !== 2) throw new Error('Invalid ' + type + ' union.');
         const subtype = contract.union[reader.number()];
         if (!subtype) throw new Error('Unknown ' + type + ' union tag.');
-        return { $type: subtype[1] + assembly, ...read(contracts, reader, subtype[0], depth + 1) as object };
+        return { $type: discriminatorPrefix + subtype[1] + assembly, ...read(contracts, reader, subtype[0], depth + 1) as object };
     }
     const tag = reader.number();
     return Object.keys(contract.values).find(name => contract.values[name] === tag) ?? tag;

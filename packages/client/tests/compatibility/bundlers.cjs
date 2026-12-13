@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { gzipSync } = require('node:zlib');
+const checkBundleSize = require('../bundle-size.cjs');
 const webpack = require('webpack');
 const esbuild = require('esbuild');
 const { rollup } = require('rollup');
@@ -49,7 +49,7 @@ async function bundleEsbuild(entry, dir, moduleFirst, platform = 'browser') {
     return result.outputFiles[0].text;
 }
 
-async function check(dir, source, expected, { moduleFirst = false, excluded, budget } = {}) {
+async function check(dir, source, expected, { moduleFirst = false, excluded, baselineBytes } = {}) {
     const entry = join(dir, 'entry.js');
     writeFileSync(entry, source);
     for (const bundle of [bundleWebpack, bundleRollup, bundleEsbuild]) {
@@ -59,10 +59,8 @@ async function check(dir, source, expected, { moduleFirst = false, excluded, bud
         runInNewContext(code, context);
         assert.equal(await context.result, expected, bundle.name);
         if (excluded) assert.ok(!excluded.test(code), `${bundle.name} retained unrelated contracts`);
-        if (budget && bundle === bundleEsbuild) {
-            const size = gzipSync(code).length;
-            console.log(`esbuild consumer: ${size} bytes gzipped`);
-            assert.ok(size <= budget, `Exceeded ${budget} bytes gzipped`);
+        if (baselineBytes && bundle === bundleEsbuild) {
+            checkBundleSize('esbuild consumer', code, baselineBytes);
         }
     }
 }
@@ -78,13 +76,13 @@ exports.checkBrowser = async dir => {
     await check(dir, `
         import { Tracker } from '@relewise/client';
         globalThis.result = typeof Tracker;
-    `, 'function', { excluded: /UserQuery|BatchedTrackingRequest|ProductSearchRequest/, budget: 8000 });
+    `, 'function', { excluded: /UserQuery|BatchedTrackingRequest|ProductSearchRequest/, baselineBytes: 7729 });
     const mixed = `
         import { RelewiseClient, Searcher } from '@relewise/client';
         import { Integrator } from '@relewise/integrations';
         globalThis.result = [Integrator, RelewiseClient, Searcher].every(type => typeof type === 'function');
     `;
-    await check(dir, mixed, true, { budget: 19500 });
+    await check(dir, mixed, true, { baselineBytes: 18660 });
     // A module-first SSR build can combine the CommonJS client with ESM integrations.
     const entry = join(dir, 'server.js');
     writeFileSync(entry, mixed);
@@ -102,7 +100,7 @@ exports.checkPeer = async (dir, format, moduleFirst) => {
         import { Integrator } from '@relewise/integrations';
         const client = new Integrator('dataset', 'key');
         globalThis.result = client instanceof RelewiseClient;
-    `, true, { moduleFirst, excluded: /ProductSearchRequest/, budget: 14000 });
+    `, true, { moduleFirst, excluded: /ProductSearchRequest/, baselineBytes: moduleFirst ? 12927 : 12959 });
     await check(dir, `
         import { RelewiseClient } from '@relewise/client';
         import { DataAccessor } from '@relewise/integrations';

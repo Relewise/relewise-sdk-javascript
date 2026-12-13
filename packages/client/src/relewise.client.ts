@@ -63,9 +63,18 @@ function isValidOAuthServerUrl(serverUrl: string): boolean {
     }
 }
 
+// A static data property would be shadowed on assignment through Tracker, Searcher, etc.
+let defaultSerialization: SerializationFormat | undefined;
+
 export abstract class RelewiseClient {
     /** Applies to subsequently constructed clients. Set to undefined to restore MessagePack. */
-    public static defaultSerialization?: SerializationFormat;
+    public static get defaultSerialization(): SerializationFormat | undefined {
+        return defaultSerialization;
+    }
+
+    public static set defaultSerialization(value: SerializationFormat | undefined) {
+        defaultSerialization = value;
+    }
 
     /** Log SDK payloads to the console. 'session' keeps debugging enabled across page reloads. */
     public static enableDebug(scope: 'memory' | 'session' = 'memory'): void {
@@ -81,22 +90,22 @@ export abstract class RelewiseClient {
     protected readonly messagePackSerializer: Serializer = json;
     protected readonly datasetId: string;
     protected readonly apiKey: string;
-    private readonly _serverUrl: string = 'https://api.relewise.com';
+    private readonly _serverUrl: string;
     private readonly _apiKeyHeader?: string;
     private readonly _oauthTokenProvider?: OAuthTokenProvider;
-    private readonly cache: RequestCache = 'no-cache';
+    private readonly cache: RequestCache;
 
     constructor(datasetId: string, apiKey: string, options?: RelewiseClientOptions);
     constructor(datasetId: string, credentials: OAuthClientCredentials, options: RelewiseOAuthClientOptions);
     constructor(datasetId: string, credentials: RelewiseCredentials, options?: RelewiseClientOptions) {
-        if (!datasetId) throw new Error('Dataset id cannot be null or empty. Please contact Relewise if you don\'t have an account already or would like a free demo license');
+        if (!datasetId) throw new Error('Dataset id cannot be null or empty.');
 
         this.datasetId = datasetId;
-        this.serialization = options?.serialization ?? RelewiseClient.defaultSerialization;
+        this.serialization = options?.serialization ?? defaultSerialization;
         this.apiKey = typeof credentials === 'string' ? credentials : '';
 
         if (typeof credentials === 'string') {
-            if (!credentials) throw new Error('API Key secret cannot be null or empty. Please contact Relewise support if you don\'t know the apiKeySecret for your datasetId.');
+            if (!credentials) throw new Error('API Key secret cannot be null or empty.');
             this._apiKeyHeader = `APIKey ${credentials}`;
         }
         else {
@@ -106,12 +115,8 @@ export abstract class RelewiseClient {
             this._oauthTokenProvider = new OAuthTokenProvider(credentials.clientId, credentials.clientSecret);
         }
 
-        if (options?.serverUrl) {
-            this._serverUrl = options.serverUrl;
-        }
-        if (options?.cache) {
-            this.cache = options.cache;
-        }
+        this._serverUrl = options?.serverUrl || 'https://api.relewise.com';
+        this.cache = options?.cache || 'no-cache';
     }
 
     public get serverUrl(): string {
@@ -119,7 +124,8 @@ export abstract class RelewiseClient {
     }
 
     protected async request<TRequest, TResponse>(name: string, data: TRequest, options?: RelewiseRequestOptions): Promise<TResponse | undefined> {
-        const requestUrl = this.createRequestUrl(this._serverUrl, this.datasetId, 'v1', name);
+        const datasetUrl = this._serverUrl.replace(/\/?$/, '/') + this.datasetId;
+        const requestUrl = datasetUrl + '/v1/' + name;
         // Legacy subclasses without binary contracts default to JSON. An explicit choice always wins.
         const serializer = this.serialization === 'json' ? json : this.messagePackSerializer;
         if (serializer === json && this.serialization === 'messagepack') unsupported(name);
@@ -143,7 +149,7 @@ export abstract class RelewiseClient {
             });
 
             if (this._oauthTokenProvider) {
-                const tokenEndpoint = this.createRequestUrl(this._serverUrl, this.datasetId, 'oauth/token');
+                const tokenEndpoint = datasetUrl + '/oauth/token';
                 let token = await this._oauthTokenProvider.getToken(tokenEndpoint, undefined, options?.abortSignal);
                 response = await send(`Bearer ${token.accessToken}`);
 
@@ -184,13 +190,6 @@ export abstract class RelewiseClient {
         }
     }
 
-    private createRequestUrl(baseUrl: string, ...segments: string[]) {
-        const joinedSegments = segments.join('/');
-        return baseUrl.endsWith('/')
-            ? baseUrl.concat(joinedSegments)
-            : baseUrl.concat('/', joinedSegments);
-    }
-
     private handleRequestError(err: unknown): never {
         if (err instanceof ProblemDetailsError) throw err;
         if (err instanceof DOMException) throw err;
@@ -226,11 +225,7 @@ export abstract class RelewiseClient {
         const errorMessage =
             "Network error or preflight request failed.\n" +
             (possibleCause ? `Possible cause: ${possibleCause}\n` : "") +
-            "Troubleshooting steps:\n" +
-            "- Check your credentials are correct and active\n" +
-            "- Verify the Dataset ID exists and is correctly spelled\n" +
-            "- Ensure the server URL is reachable from your network\n" +
-            "- Check browser console/network tab for blocked requests or CORS issues" +
+            "Check your credentials, Dataset ID and server URL. Check the browser console for CORS issues." +
             extraInfo;
 
         console.error(errorMessage);

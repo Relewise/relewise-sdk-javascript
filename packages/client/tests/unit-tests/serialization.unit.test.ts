@@ -47,9 +47,12 @@ test.each<[SerializationFormat | undefined, SerializationFormat | undefined, str
 
 test('resets the global override and shares it across clients', async () => {
     const send = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }));
-    RelewiseClient.defaultSerialization = 'json';
+    Tracker.defaultSerialization = 'json';
+    expect(RelewiseClient.defaultSerialization).toBe('json');
+    expect(Searcher.defaultSerialization).toBe('json');
     const tracker = new Tracker('dataset', 'key');
-    RelewiseClient.defaultSerialization = undefined;
+    Searcher.defaultSerialization = undefined;
+    expect(Tracker.defaultSerialization).toBeUndefined();
     const recommender = new Recommender('dataset', 'key');
     await tracker.trackProductView({ productId: 'A', user: {} });
     await recommender.recommendPopularProducts(new PopularProductsBuilder(settings).build());
@@ -159,6 +162,20 @@ test('maps obsolete trackingNumber only when orderNumber is absent and preserves
     });
 });
 
+test('preserves order channel attribution and the last subChannel setter in .NET', () => {
+    const bytes = (order: object) => encode(tracking.contracts, tracking.operations.TrackOrderRequest[0], { order });
+    const channel = { name: 'Web', subChannel: { name: 'Sub' } };
+    const user = Object.freeze({ channel: { name: 'Current' } });
+    expect(() => bytes({ channel, user: {} })).toThrow('Order.channel');
+    const bare = { name: 'Web' };
+    expect(() => bytes({ user: {}, subChannel: 'Store', channel: bare })).toThrow('Order.channel');
+    expect(bytes({ user, subChannel: 'Store', channel: bare })).toEqual(bytes({ user, channel: bare, subChannel: 'Store' }));
+    expect(bytes({ channel, user })).toEqual(bytes({ user, channel }));
+    expect(bytes({ user: {}, subChannel: 'Store', channel })).toEqual(bytes({ user: {}, channel }));
+    expect(bytes({ user: {}, channel, subChannel: 'Store' })).not.toEqual(bytes({ user: {}, channel }));
+    expect(user.channel.name).toBe('Current');
+});
+
 test('honors the legacy Channel setter in .NET property order without changing a shared user', async () => {
     const send = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));
     const searcher = new Searcher('dataset', 'key');
@@ -229,7 +246,25 @@ test.each([
     expect(Buffer.from(bytes).toString('hex')).toBe(expected);
 });
 
-test.each(['invalid', '2025-01-02T25:00:00Z', '2025-01-02T10:00:00+14:01', '2025-01-02T10:00:00-03:60',
+test.each([
+    ['+02', '92d6ff6776022578'],
+    ['-08', '92d6ff67760225d1fe20'],
+    ['+14', '92d6ff67760225cd0348'],
+    ['-14', '92d6ff67760225d1fcb8'],
+])('matches .NET SinceUtc for an hour-only offset of %s', (zone, expected) => {
+    const cutoff = '2025-01-02T03:04:05' + zone;
+    expect(Buffer.from(dateBytes(cutoff)).toString('hex')).toBe(expected);
+    expect(decode(search.contracts, 'date', dateBytes(cutoff))).toBe(cutoff + ':00');
+});
+
+test('preserves exact midnight at the end of the day', () => {
+    expect(dateBytes('2025-02-01T24:00:00.000Z')).toEqual(dateBytes('2025-02-02T00:00:00Z'));
+    expect(dateBytes('2025-02-01T24:00+02:00')).toEqual(dateBytes('2025-02-02T00:00+02:00'));
+});
+
+test.each(['invalid', '2025-02-01T24:00:00.500Z', '2025-02-01T24:00:00,00000001+01:00',
+    '2025-01-02T25:00:00Z', '2025-01-02T10:00:00+14:01', '2025-01-02T10:00:00-03:60',
+    '2025-01-02T10:00:00+15', '2025-01-02T10:00:00-03:',
     '0001-01-01T00:00:00+01:00', '9999-12-31T23:59:59-01:00'])('rejects invalid cutoff %s before dispatch', async cutoff => {
     const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));
     const query = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyViewedByUserFilter(cutoff)).build();
@@ -268,6 +303,60 @@ test.each(['Double', 'Boolean'] as const)('rejects an absent %s payload instead 
         await expect(new Searcher('dataset', 'key').searchProducts({ ...request, user })).rejects.toThrow(type + '.value');
     }
     expect(send).not.toHaveBeenCalled();
+});
+
+test.each([
+    ['Boolean', 'false'],
+    ['Boolean', 0],
+    ['BooleanList', [true, 'false']],
+    ['BooleanList', { $values: [null] }],
+    ['BooleanList', false],
+    ['BooleanList', {}],
+    ['DoubleList', 0],
+    ['StringList', ''],
+    ['StringList', { $values: 'abc' }],
+    ['ObjectList', { $values: null }],
+    ['String', { sku: 'A' }],
+    ['StringList', [{ sku: 'A' }]],
+    ['StringList', { $values: [{ sku: 'A' }] }],
+    ['Object', false],
+    ['Object', { data: false }],
+    ['Object', { data: [] }],
+    ['ObjectList', [false]],
+    ['ObjectList', { $values: [false] }],
+    ['ObjectList', { $values: [[]] }],
+    ['Double', 'not a number'],
+    ['Double', Infinity],
+    ['DoubleList', [NaN]],
+    ['Money', { currency: { value: 'DKK' } }],
+    ['Money', { currency: { value: 'DKK' }, amount: null }],
+    ['Money', { currency: { value: 'DKK' }, amount: [12] }],
+    ['Money', { currency: { value: 'DKK' }, amount: Infinity }],
+    ['Money', { currency: { value: 'DKK' }, amount: 1e32 }],
+    ['MultiCurrency', { values: [{ currency: { value: 'DKK' }, amount: [12] }] }],
+    ['DoubleList', { $values: [0, 'abc'] }],
+] as const)('rejects malformed %s values before dispatch', async (type, value) => {
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    const user = { data: { field: { type, value, isCollection: type.endsWith('List') } } };
+    const tracker = new Tracker('dataset', 'key');
+    await expect(tracker.trackProductView({ productId: 'A', user })).rejects.toThrow('Unsupported MessagePack input');
+    expect(send).not.toHaveBeenCalled();
+});
+
+test('applies the same decimal validation to line totals and money', () => {
+    const bytes = (lineTotal: unknown) => encode(tracking.contracts, tracking.operations.TrackOrderRequest[0],
+        { order: { lineItems: [{ lineTotal }] } });
+    expect(() => bytes([12])).toThrow('decimal');
+    expect(() => bytes(2 ** 96)).toThrow('decimal');
+    expect(() => bytes(2 ** 96 - 2 ** 43)).not.toThrow();
+});
+
+test('encodes wrapped and plain Boolean lists identically and preserves missing lists', () => {
+    const bytes = (value: unknown) => encode(tracking.contracts, 'DataValue', { type: 'BooleanList', value });
+    expect(bytes([false, true])).toEqual(bytes({ $values: [false, true] }));
+    expect(bytes([])).toEqual(bytes({ $values: [] }));
+    expect(bytes(undefined)).toEqual(bytes(null));
+    expect(bytes([])).not.toEqual(bytes(null));
 });
 
 test('rejects unknown fields in custom MessagePack formats without dispatching a request', async () => {
@@ -313,7 +402,10 @@ test('keeps all DataValue factories on MessagePack and treats date-like strings 
     const init = send.mock.calls[0][1]!;
     expect(init.headers).toMatchObject({ 'Content-Type': binary });
     expect(decode(search.contracts, search.operations.ProductSearchRequest[0], init.body as Uint8Array))
-        .toMatchObject({ user: { data: { text: { value: text }, prices: { value: { values: [{ amount: 10 }] } } } } });
+        .toMatchObject({ user: { data: {
+            text: { value: text }, prices: { value: { values: [{ amount: 10 }] } },
+            boolean: { value: true }, booleans: { value: { $values: [false] } },
+        } } });
 });
 
 test('omits undefined extensions without forcing JSON', async () => {

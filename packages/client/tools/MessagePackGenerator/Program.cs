@@ -92,7 +92,7 @@ string Visit(Type type)
     // Private references only. The wire keys, discriminators and special formatter names stay unchanged.
     if (!names.TryGetValue(model, out var name))
     {
-        name = model is "Multilingual" or "MultilingualCollection" or "MultiCurrency" or "DataObject"
+        name = model is "Multilingual" or "MultilingualCollection" or "MultiCurrency" or "DataObject" or "Order"
             ? model : (names.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         names.Add(model, name);
     }

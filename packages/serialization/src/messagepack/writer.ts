@@ -81,6 +81,7 @@ export class Writer {
     map(size: number) { this.header(size, 0x80, 0xde); }
 
     string(value: string) {
+        if (typeof value !== 'string') unsupported('string');
         // Most identifiers and currency codes fit in fixstr. Avoid allocating a separate UTF-8 array.
         if (value.length < 32 && !/[^\x00-\x7f]/.test(value)) {
             const start = this.reserve(1 + value.length);
@@ -160,9 +161,9 @@ export class RequestWriter extends Writer {
     // MessagePack-CSharp DateTimeOffset is [wall-clock timestamp, offset in minutes].
     override date(value: string | Date) {
         const text = value instanceof Date ? value.toISOString() : value;
-        const parts = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::(\d\d)(?:[.,](\d+))?)?)?(?:Z|([+-]\d\d):?([0-5]\d))?$/i.exec(text);
+        const parts = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::(\d\d)(?:[.,](\d+))?)?)?(?:Z|([+-]\d\d)(?::?([0-5]\d))?)?$/i.exec(text);
         if (!parts) throw new RangeError('Expected an ISO date or timestamp.');
-        const [, day, clock = '00:00', second = '00', fraction = '', hours, offset] = parts;
+        const [, day, clock = '00:00', second = '00', fraction = '', hours, offset = '00'] = parts;
         const minutes = hours ? Number(hours) * 60 + (hours[0] === '-' ? -1 : 1) * Number(offset) : 0;
 
         // Encode wall time independently of the host time zone. The offset is a separate field.
@@ -173,7 +174,8 @@ export class RequestWriter extends Writer {
         const nanos = ticks % 1e7 * 100;
         const utc = seconds - minutes * 60;
         // Both the wall time and the UTC instant must fit in years 1 through 9999.
-        if (!Number.isFinite(time) || Math.abs(minutes) > 840 ||
+        // Date.parse only sees whole seconds. Hour 24 is valid exclusively at exact midnight.
+        if (!Number.isFinite(time) || (clock === '24:00' && /[1-9]/.test(fraction)) || Math.abs(minutes) > 840 ||
             Math.min(seconds, utc) < -62135596800 || Math.max(seconds, utc) >= 253402300800) {
             throw new RangeError('Invalid date, time or UTC offset.');
         }

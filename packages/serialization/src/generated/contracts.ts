@@ -12,7 +12,7 @@ export const modelNames: Record<string, string> = {
     "MultiCurrency": "MultiCurrency",
     "DataObject": "DataObject",
     "8": "TrackOrderRequest",
-    "9": "Order",
+    "Order": "Order",
     "10": "User",
     "11": "Channel",
     "12": "Company",
@@ -592,7 +592,7 @@ const tracking_search_recommendations_integrationsTypes: Contracts = {
 };
 
 const trackingTypes: Contracts = {
-    "8": [null,["custom","{}string"],null,null,null,["order","9"]],
+    "8": [null,["custom","{}string"],null,null,null,["order","Order"]],
     "19": [null,["custom","{}string"],null,null,null,["cart","20"]],
     "21": [null,["custom","{}string"],null,null,null,["productView","22"]],
     "23": [null,["custom","{}string"],null,null,null,["productCategoryView","24"]],
@@ -610,7 +610,7 @@ const trackingTypes: Contracts = {
 };
 
 const tracking_integrationsTypes: Contracts = {
-    "9": [["custom","{}string"],null,["user","10"],["subtotal","Money"],["lineItems","[]13"],["orderNumber","string",null,"trackingNumber"],["cartName","string"],["channel","11"],["subChannel","string"],["data","{}DataValue"]],
+    "Order": [["custom","{}string"],null,["user","10"],["subtotal","Money"],["lineItems","[]13"],["orderNumber","string",null,"trackingNumber"],["cartName","string"],["channel","11"],["subChannel","string"],["data","{}DataValue"]],
     "13": [["product","14"],["variant","18"],["custom","{}string"],["quantity","float",0.0],["lineTotal","decimal",0.0],["data","{}DataValue"]],
     "18": [["id","string"],["displayName","Multilingual"],null,["assortments","[]int"],["specification","{}string"],["data","{}DataValue"],["custom","{}string"],["listPrice","MultiCurrency"],["salesPrice","MultiCurrency"]],
     "20": [["custom","{}string"],null,["user","10",null,"channel"],["name","string"],["subtotal","Money"],["lineItems","[]13"],["data","{}DataValue"]],
@@ -1129,7 +1129,7 @@ const integrationsTypes: Contracts = {
     "531": [["custom","{}string"],null,["filters","60"],["language","3"],["kind","532",0],["currency","56"]],
     "532": {"values":{"Disable":20,"Enable":30,"Delete":40}},
     "533": [null,["custom","{}string"],null,null,null,["items","[]534"]],
-    "534": {"union":[["22","DataTypes.ProductView"],["498","DataTypes.ProductUpdate"],["502","DataTypes.ProductAdministrativeAction"],["9","DataTypes.Order"],["20","DataTypes.Cart"],["517","DataTypes.ContentUpdate"],["520","DataTypes.ContentAdministrativeAction"],["26","DataTypes.ContentView"],["35","DataTypes.UserUpdate"],["33","DataTypes.SearchTerm"],["24","DataTypes.ProductCategoryView"],["31","DataTypes.BrandView"],["523","DataTypes.BrandUpdate"],["505","DataTypes.ProductCategoryUpdate"],["525","DataTypes.BrandAdministrativeAction"],["509","DataTypes.ProductCategoryAdministrativeAction"],["515","DataTypes.ContentCategoryAdministrativeAction"],["29","DataTypes.ContentCategoryView"],["512","DataTypes.ContentCategoryUpdate"],["528","DataTypes.CompanyUpdate"],["531","DataTypes.CompanyAdministrativeAction"],["49","DataTypes.Feed.FeedDwell"],["38","DataTypes.ProductEngagement"],["54","DataTypes.Feed.FeedItemPreview"],["52","DataTypes.Feed.FeedItemClick"],["43","DataTypes.ContentEngagement"],["47","DataTypes.DisplayAdClick"],["535","DataTypes.UserAdministrativeAction"]]},
+    "534": {"union":[["22","DataTypes.ProductView"],["498","DataTypes.ProductUpdate"],["502","DataTypes.ProductAdministrativeAction"],["Order","DataTypes.Order"],["20","DataTypes.Cart"],["517","DataTypes.ContentUpdate"],["520","DataTypes.ContentAdministrativeAction"],["26","DataTypes.ContentView"],["35","DataTypes.UserUpdate"],["33","DataTypes.SearchTerm"],["24","DataTypes.ProductCategoryView"],["31","DataTypes.BrandView"],["523","DataTypes.BrandUpdate"],["505","DataTypes.ProductCategoryUpdate"],["525","DataTypes.BrandAdministrativeAction"],["509","DataTypes.ProductCategoryAdministrativeAction"],["515","DataTypes.ContentCategoryAdministrativeAction"],["29","DataTypes.ContentCategoryView"],["512","DataTypes.ContentCategoryUpdate"],["528","DataTypes.CompanyUpdate"],["531","DataTypes.CompanyAdministrativeAction"],["49","DataTypes.Feed.FeedDwell"],["38","DataTypes.ProductEngagement"],["54","DataTypes.Feed.FeedItemPreview"],["52","DataTypes.Feed.FeedItemClick"],["43","DataTypes.ContentEngagement"],["47","DataTypes.DisplayAdClick"],["535","DataTypes.UserAdministrativeAction"]]},
     "535": [["custom","{}string"],null,["userConditions","536"],["userUpdateAction","556"]],
     "536": [["items","[]537"]],
     "537": {"union":[["538","DataTypes.UserConditions.HasAuthenticatedIdCondition"],["539","DataTypes.UserConditions.HasClassificationCondition"],["540","DataTypes.UserConditions.HasEmailCondition"],["541","DataTypes.UserConditions.HasIdentifierCondition"],["542","DataTypes.UserConditions.HasPlacedOrderCondition"],["543","DataTypes.UserConditions.HasActivityCondition"],["544","DataTypes.UserConditions.HasRecentlyReceivedSameTriggerCondition"],["545","DataTypes.UserConditions.HasRecentlyReceivedTriggerCondition"],["546","DataTypes.UserConditions.HasModifiedCartCondition"],["547","DataTypes.UserConditions.HasLineItemsInCartCondition"],["548","DataTypes.UserConditions.OrCondition"],["549","DataTypes.UserConditions.AndCondition"],["550","DataTypes.UserConditions.HasDataCondition"],["551","DataTypes.UserConditions.HasCompanyDataCondition"],["553","DataTypes.UserConditions.EmailCondition"],["554","DataTypes.UserConditions.AuthenticatedIdCondition"],["555","DataTypes.UserConditions.IdentifierCondition"]]},

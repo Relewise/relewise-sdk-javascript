@@ -69,6 +69,9 @@ function checkTypes(dir, ts, mode) {
         import type { RelewiseClientOptions } from '@relewise/client/dist';
         import type { RelewiseRequestOptions } from '@relewise/client/dist/index';
         import { Integrator, DataAccessor } from '@relewise/integrations';
+        Tracker.defaultSerialization = 'json';
+        RelewiseClient.defaultSerialization = undefined;
+        Integrator.defaultSerialization = undefined;
         const options: RelewiseClientOptions = { cache: 'no-store', serialization: 'messagepack' };
         const requestOptions: RelewiseRequestOptions = { keepalive: true };
         const tracker = new Tracker('dataset', 'key', options);
@@ -80,7 +83,7 @@ function checkTypes(dir, ts, mode) {
     const bundler = mode === 'Bundler';
     const nodeOnly = mode === 'NodeNext-SSR';
     const program = ts.createProgram([file], {
-        target: ts.ScriptTarget.ES2022, strict: true, noEmit: true, skipLibCheck: false,
+        target: ts.ScriptTarget.ES2022, strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false,
         module: bundler ? ts.ModuleKind.ESNext : ts.ModuleKind.NodeNext,
         moduleResolution: bundler ? ts.ModuleResolutionKind.Bundler : ts.ModuleResolutionKind.NodeNext,
         typeRoots: [join(__dirname, 'node_modules/@types')],

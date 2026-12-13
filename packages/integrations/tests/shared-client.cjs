@@ -9,16 +9,21 @@ async function checkSharedClient() {
         return new Response(null, { status: 204 });
     };
 
-    RelewiseClient.defaultSerialization = 'json';
+    Integrator.defaultSerialization = 'json';
+    assert.equal(RelewiseClient.defaultSerialization, 'json');
     const json = new Integrator('dataset', 'key');
     const local = new DataAccessor('dataset', 'key', { serialization: 'messagepack' });
-    RelewiseClient.defaultSerialization = undefined;
+    DataAccessor.defaultSerialization = undefined;
+    assert.equal(Integrator.defaultSerialization, undefined);
     const defaults = new Integrator('dataset', 'key');
     const update = new ProductUpdateBuilder({ id: 'A', productUpdateKind: 'UpdateAndAppend' })
         .data({ Tags: DataValueFactory.stringCollection(['blue', 'green']) }).build();
     await json.updateProduct(update);
     await local.queryUsers({ criteria: [] });
     await defaults.batch([update]);
+    // The .NET binary reader would copy this legacy order channel onto the user.
+    const order = { $type: 'Relewise.Client.DataTypes.Order, Relewise.Client', channel: { name: 'Web' }, user: {} };
+    await assert.rejects(defaults.batch([order]), /Order\.channel/);
     assert.deepEqual(formats, ['application/json', 'application/x-msgpack', 'application/x-msgpack']);
 }
 

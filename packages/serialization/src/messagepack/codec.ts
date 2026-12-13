@@ -20,6 +20,12 @@ export function encode(contracts: Contracts, type: string, value: unknown, write
 
 const fieldNames = new WeakMap<Field[], Set<string>>();
 
+function decimal(value: number) {
+    // .NET decimal has a 96-bit coefficient. Reject overflow and coercion (e.g. [12] to "12").
+    if (!Number.isFinite(value) || Math.abs(value) >= 2 ** 96) unsupported('decimal');
+    return String(value);
+}
+
 // Custom formatters have fixed layouts. Reject extensions before they can be silently discarded.
 function checkFields(value: Record<string, unknown>, type: string, names: string[]) {
     for (const key of Object.keys(value)) {
@@ -35,17 +41,21 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
     switch (type) {
         case 'string': return writer.string(value);
         case 'guid': return writer.guid(value);
-        case 'bool': return writer.byte(value ? 0xc3 : 0xc2);
+        case 'bool':
+            if (typeof value !== 'boolean') unsupported(type);
+            return writer.byte(value ? 0xc3 : 0xc2);
         case 'int': return writer.integer(value);
         case 'double':
-        case 'float': return writer.float(value, type === 'float');
-        case 'decimal': return writer.string(String(value));
+        case 'float':
+            if (!Number.isFinite(value)) unsupported(type);
+            return writer.float(value, type === 'float');
+        case 'decimal': return writer.string(decimal(value));
         case 'date': return writer.date(value);
         case 'Money':
             checkFields(value, type, ['amount', 'currency']);
             checkFields(value.currency, 'Currency', ['value']);
             writer.array(2);
-            writer.string(String(value.amount));
+            writer.string(decimal(value.amount));
             return writer.string(value.currency.value);
         case 'DataValue': {
             checkFields(value, type, ['type', 'value', 'isCollection']);
@@ -58,18 +68,24 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
             if (payload.startsWith('[]') && data != null && !Array.isArray(data)) {
                 checkFields(data, value.type, ['$values']);
                 data = data.$values;
+                if (!Array.isArray(data)) unsupported(value.type + '.value');
             }
             writer.integer(tag);
             return write(contracts, writer, payload, data, depth + 1);
         }
     }
     if (type.startsWith('[]')) {
+        if (!Array.isArray(value)) unsupported(type);
         const itemType = type.slice(2);
         writer.array(value.length);
-        for (const item of value) write(contracts, writer, itemType, item, depth + 1);
+        for (const item of value) {
+            if (item == null && (itemType === 'bool' || itemType === 'double')) unsupported(itemType);
+            write(contracts, writer, itemType, item, depth + 1);
+        }
         return;
     }
     if (type.startsWith('{}')) {
+        if (typeof value !== 'object' || Array.isArray(value)) unsupported(type);
         const itemType = type.slice(2);
         const keys = Object.keys(value).filter(key => value[key] !== undefined);
         writer.map(keys.length);
@@ -83,6 +99,7 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
     const contract = contracts[type];
     if (!contract) unsupported(type);
     if (Array.isArray(contract)) {
+        if (typeof value !== 'object' || Array.isArray(value)) unsupported(type);
         let names = fieldNames.get(contract);
         if (!names) {
             names = new Set(['$type']);
@@ -96,6 +113,17 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
         const keys = Object.keys(value);
         for (const key of keys) {
             if (!names.has(key) && value[key] !== undefined) unsupported(key);
+        }
+        // The binary order is always User, Channel, SubChannel. With legacy JSON setters a
+        // preceding channel can be absent on User, or gain its subChannel only on first access.
+        // Neither can be represented faithfully by writing a separate copy to User.
+        if (type === 'Order' && value.channel) {
+            const index = keys.indexOf('channel');
+            const earlierSub = value.subChannel != null && keys.indexOf('subChannel') < index;
+            if (value.user && !value.user.channel && (index < keys.indexOf('user') || (earlierSub && !value.channel.subChannel))) {
+                unsupported('Order.channel');
+            }
+            if (earlierSub && value.channel.subChannel) value = { ...value, subChannel: undefined };
         }
         writer.array(contract.length);
         for (const field of contract) {
@@ -115,7 +143,7 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
     } else if ('union' in contract) {
         write(contracts, writer, writer.union(contract, value.$type), value, depth + 1);
     } else {
-        const tag = typeof value === 'number' ? value : contract.values[value];
+        const tag = typeof value === 'string' ? contract.values[value] : value;
         if (typeof tag !== 'number') unsupported('enum ' + value);
         writer.integer(tag);
     }

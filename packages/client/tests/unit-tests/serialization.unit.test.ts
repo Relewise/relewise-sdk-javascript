@@ -4,6 +4,7 @@ import {
     RelewiseClient, SearchCollectionBuilder, Searcher, SerializationFormat, Tracker, UserFactory,
 } from '../../src';
 import { decode, encode } from '../../src/serialization/messagepack/codec';
+import { WriterWithDates } from '../../src/serialization/messagepack/writer';
 import { search, tracking, recommendations, integrations, modelNames } from '../../src/serialization/generated/contracts';
 
 const fixtures = require('./messagepack.fixtures.json');
@@ -143,7 +144,8 @@ test.each(['Z', '+05:30', '-08:00'])('keeps explicit time zone %s in MessagePack
     const query = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyViewedByUserFilter(cutoff)).build();
     await new Searcher('dataset', 'key').searchProducts(query);
     expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'Content-Type': binary });
-    expect(decode(search.contracts, 'date', encode(search.contracts, 'date', cutoff))).toBe(cutoff.replace('Z', '+00:00'));
+    const bytes = encode(search.contracts, 'date', cutoff, new WriterWithDates());
+    expect(decode(search.contracts, 'date', bytes)).toBe(cutoff.replace('Z', '+00:00'));
 });
 
 test.each([true, null])('preserves an unknown property set to %s using JSON before dispatch', async futureSetting => {

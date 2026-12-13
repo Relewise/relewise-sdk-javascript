@@ -32,7 +32,7 @@ export class Writer {
         this.view.setUint16(index, value);
     }
 
-    private uint32(value: number) {
+    protected uint32(value: number) {
         const index = this.reserve(4);
         this.view.setUint32(index, value);
     }
@@ -114,8 +114,15 @@ export class Writer {
         this.string(value);
     }
 
+    date(_value: string | Date): void {
+        throw new UnsupportedContract('date');
+    }
+}
+
+// Tracking contracts don't use DateTimeOffset. Keep its formatter out of tracker-only bundles.
+export class WriterWithDates extends Writer {
     // MessagePack-CSharp DateTimeOffset is [wall-clock timestamp, offset in minutes].
-    date(value: string | Date) {
+    override date(value: string | Date) {
         const text = value instanceof Date ? value.toISOString() : value;
         const zone = /([+-])(\d\d):(\d\d)$/.exec(text);
         // Date.parse would interpret a zone-less timestamp in the caller's local time zone.

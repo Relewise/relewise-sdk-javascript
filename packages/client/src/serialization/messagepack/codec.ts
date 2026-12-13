@@ -16,8 +16,7 @@ function dataTags(contracts: Contracts) {
 
 const assembly = ', Relewise.Client';
 
-export function encode(contracts: Contracts, type: string, value: unknown) {
-    const writer = new Writer();
+export function encode(contracts: Contracts, type: string, value: unknown, writer = new Writer()) {
     write(contracts, writer, type, value, 0);
     return writer.finish();
 }

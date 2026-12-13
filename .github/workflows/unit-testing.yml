@@ -37,7 +37,7 @@ jobs:
         name: Generate API type defs
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
       - name: Verify generated MessagePack contracts and interoperability fixtures
         run: |
           npm run gen-messagepack

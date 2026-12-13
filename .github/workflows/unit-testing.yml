@@ -44,6 +44,8 @@ jobs:
           git diff --exit-code -- src/serialization/generated tests/unit-tests/messagepack.fixtures.json
       - run: npm run build
         name: Build
+      - run: node tests/browser-bundles.cjs
+        name: Verify browser bundle sizes and tree shaking
       - run: npm run build:types
         name: Build Types
       - run: npm test

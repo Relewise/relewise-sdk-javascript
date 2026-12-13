@@ -17,7 +17,7 @@
   ],
   "main": "dist/cjs/relewise-client.js",
   "module": "dist/esm/relewise-client.js",
-  "browser": "dist/browser/relewise-client.js",
+  "browser": "dist/esm/relewise-client.js",
   "types": "dist/index.d.ts",
   "files": [
     "dist"

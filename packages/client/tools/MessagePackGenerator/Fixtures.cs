@@ -5,6 +5,7 @@ using Relewise.Client.DataTypes;
 using Relewise.Client.DataTypes.Search.Facets.Result;
 using Relewise.Client.Requests.Search;
 using Relewise.Client.Requests.Tracking;
+using Relewise.Client.Responses;
 using Relewise.Client.Responses.Search;
 
 internal static class Fixtures
@@ -25,6 +26,7 @@ internal static class Fixtures
             Results = [new ProductResult("A", 1) {
                 DisplayName = "Blå 🧢",
                 SalesPrice = 42.55m,
+                Score = new Score { Relevance = 0.1f, Adjusted = 91.23456f },
                 ViewedByUser = new ViewedByUserInfo(new DateTimeOffset(2025, 1, 2, 3, 4, 5, 123, TimeSpan.FromHours(2)), 3),
                 Data = new() {
 #pragma warning disable CS0618 // The server returns Money even though it is obsolete for request data.
@@ -38,6 +40,14 @@ internal static class Fixtures
             Facets = new ProductFacetResult { Items = { new BrandFacetResult(["abc"], []) } }
         };
         var batch = new SearchResponseCollection { Responses = [response] };
+        var users = new UserDetailsCollectionResponse([[new UserResultDetails {
+            LastActivityUtc = DateTimeOffset.UnixEpoch,
+            Carts = new() {
+                ["default"] = new CartDetails("default", DateTimeOffset.UnixEpoch,
+                    [new LineItem("A", 0.1f, 4.99m)], new Money("DKK", 4.99m),
+                    new() { ["Weight"] = new DataValue(0.10000000149011612) })
+            }
+        }]]);
         // Deserialize the same JSON a JS caller sends. The convenience constructors populate extra fields.
         var order = JsonConvert.DeserializeObject<TrackOrderRequest>("""
             {"order":{
@@ -57,8 +67,10 @@ internal static class Fixtures
             order = Convert.ToBase64String(MessagePackSerializer.Serialize(order)),
             response = Convert.ToBase64String(MessagePackSerializer.Serialize(response)),
             batch = Convert.ToBase64String(MessagePackSerializer.Serialize(batch)),
+            users = Convert.ToBase64String(MessagePackSerializer.Serialize(users)),
             expected = response,
-            expectedBatch = batch
+            expectedBatch = batch,
+            expectedUsers = users
         };
         var json = JsonConvert.SerializeObject(fixtures, Formatting.Indented, settings).ReplaceLineEndings("\n");
         File.WriteAllText("tests/unit-tests/messagepack.fixtures.json", json + "\n");

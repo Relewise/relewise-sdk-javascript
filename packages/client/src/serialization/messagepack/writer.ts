@@ -1,4 +1,6 @@
-const utf8 = new TextEncoder();
+import { UnsupportedContract } from '../schema';
+
+let utf8: TextEncoder | undefined;
 
 // Relewise formatters can write multiple tokens per field, so the codec drives the cursor directly.
 export class Writer {
@@ -76,6 +78,14 @@ export class Writer {
     map(size: number) { this.header(size, 0x80, 0xde); }
 
     string(value: string) {
+        // Most identifiers and currency codes fit in fixstr. Avoid allocating a separate UTF-8 array.
+        if (value.length < 32 && !/[^\x00-\x7f]/.test(value)) {
+            const start = this.reserve(1 + value.length);
+            this.bytes[start] = 0xa0 | value.length;
+            for (let i = 0; i < value.length; i++) this.bytes[start + 1 + i] = value.charCodeAt(i);
+            return;
+        }
+        utf8 ??= new TextEncoder();
         const encoded = utf8.encode(value);
         const size = encoded.length;
         if (size < 32) this.byte(0xa0 | size);
@@ -93,10 +103,23 @@ export class Writer {
         this.bytes.set(encoded, index);
     }
 
+    // MessagePack-CSharp's GuidFormatter expects the dashed, 36-character form.
+    guid(value: string) {
+        if (value.length === 32) {
+            value = value.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+        }
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+            throw new UnsupportedContract('Unsupported GUID format.');
+        }
+        this.string(value);
+    }
+
     // MessagePack-CSharp DateTimeOffset is [wall-clock timestamp, offset in minutes].
     date(value: string | Date) {
         const text = value instanceof Date ? value.toISOString() : value;
         const zone = /([+-])(\d\d):(\d\d)$/.exec(text);
+        // Date.parse would interpret a zone-less timestamp in the caller's local time zone.
+        if (!zone && !/Z$/i.test(text)) throw new UnsupportedContract('Missing time zone.');
         const minutes = zone ? (zone[1] === '-' ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3])) : 0;
         const time = Date.parse(text) + minutes * 60000;
         if (!Number.isFinite(time)) throw new Error('Invalid date.');

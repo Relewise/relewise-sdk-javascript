@@ -1,4 +1,4 @@
-const utf8 = /* @__PURE__ */ new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+let utf8: TextDecoder | undefined;
 
 export class Reader {
     private readonly view: DataView;
@@ -47,7 +47,18 @@ export class Reader {
         else if (tag === 0xda) size = this.uint16();
         else if (tag === 0xdb) size = this.uint32();
         else throw new Error('Expected a MessagePack string.');
-        return utf8.decode(this.bytes.subarray(this.take(size), this.offset));
+        const start = this.take(size);
+        if (size < 32) {
+            let text = '';
+            for (let i = start; i < this.offset; i++) {
+                const c = this.bytes[i];
+                if (c >= 128) break;
+                text += String.fromCharCode(c);
+            }
+            if (text.length === size) return text;
+        }
+        utf8 ??= new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+        return utf8.decode(this.bytes.subarray(start, this.offset));
     }
 
     bool() {

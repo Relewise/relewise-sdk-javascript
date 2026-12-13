@@ -1,3 +1,5 @@
+import { tracking } from './serialization/generated/contracts';
+import { messagePackWriter } from './serialization/serializer';
 import { RelewiseClient, RelewiseClientOptions, RelewiseOAuthClientOptions, RelewiseRequestOptions } from './relewise.client';
 import { OAuthClientCredentials } from './oauthTokenProvider';
 import {
@@ -15,7 +17,11 @@ import {
     FeedItem,
 } from './models/data-contracts';
 
+const serializer = /*#__PURE__*/ messagePackWriter(tracking);
+
 export class Tracker extends RelewiseClient {
+    protected readonly messagePackSerializer = serializer;
+
     constructor(datasetId: string, apiKey: string, options?: RelewiseClientOptions);
     constructor(datasetId: string, credentials: OAuthClientCredentials, options: RelewiseOAuthClientOptions);
     constructor(datasetId: string, credentials: string | OAuthClientCredentials, options?: RelewiseClientOptions) {

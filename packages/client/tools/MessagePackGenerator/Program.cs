@@ -12,41 +12,53 @@ var assembly = typeof(DataValue).Assembly;
 var types = assembly.GetTypes().ToLookup(t => t.Name);
 var resolver = new DefaultContractResolver { NamingStrategy = new CamelCaseNamingStrategy() };
 var settings = new JsonSerializerSettings { ContractResolver = resolver, NullValueHandling = NullValueHandling.Ignore };
-var visited = new Dictionary<string, Type>();
-var contracts = new SortedDictionary<string, object>(StringComparer.Ordinal);
-var operations = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+var models = new Dictionary<string, Type>();
+var visited = new HashSet<string>();
+var contracts = new Dictionary<string, object>();
+var names = new Dictionary<string, string>();
+var groups = new Dictionary<string, List<string>>();
+var clients = new Dictionary<string, SortedDictionary<string, string[]>>();
 const string output = "src/serialization/generated";
 Directory.CreateDirectory(output);
 
-Visit(typeof(Multilingual));
-Visit(typeof(MultilingualCollection));
-Visit(typeof(MultiCurrency));
-Visit(typeof(DataObject));
-Visit(typeof(DataValue.DataValueTypes));
-AddOperations("src/tracker.ts");
-Write("tracking");
-contracts.Clear();
-operations.Clear();
-AddOperations("src/searcher.ts");
-AddOperations("src/recommender.ts");
-AddOperations("../integrations/src/integrator.ts");
-AddOperations("../integrations/src/dataAccessor.ts");
-Write("contracts");
+AddClient("tracking", "src/tracker.ts");
+AddClient("search", "src/searcher.ts");
+AddClient("recommendations", "src/recommender.ts");
+AddClient("integrations", "../integrations/src/integrator.ts", "../integrations/src/dataAccessor.ts");
+WriteContracts();
 Fixtures.Write(settings);
 
-void AddOperations(string file)
+void AddClient(string client, params string[] files)
 {
-    var source = File.ReadAllText(file);
-    var calls = Regex.Matches(source, @"this\.request<(\w+),\s*(\w+)>\(\s*'(\w+)'");
-    if (calls.Count == 0 || calls.Count != Regex.Count(source, @"this\.request\b"))
-        throw new InvalidDataException($"Unrecognized request in {file}");
-    foreach (Match call in calls)
+    // Traverse independently so shared and recursive contracts are reachable from every client that needs them.
+    visited.Clear();
+    Visit(typeof(Multilingual));
+    Visit(typeof(MultilingualCollection));
+    Visit(typeof(MultiCurrency));
+    Visit(typeof(DataObject));
+    Visit(typeof(DataValue.DataValueTypes));
+    var operations = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
+    foreach (var file in files)
     {
-        var request = call.Groups[1].Value;
-        var response = call.Groups[2].Value;
-        if (Visit(types[request].Single()) != call.Groups[3].Value)
-            throw new InvalidDataException($"Unexpected operation name for {request}");
-        operations.Add(request, response == "void" ? null : Visit(types[response].Single()));
+        var source = File.ReadAllText(file);
+        var calls = Regex.Matches(source, @"this\.request<(\w+),\s*(\w+)>\(\s*'(\w+)'");
+        if (calls.Count == 0 || calls.Count != Regex.Count(source, @"this\.request\b"))
+            throw new InvalidDataException($"Unrecognized request in {file}");
+        foreach (Match call in calls)
+        {
+            var request = call.Groups[1].Value;
+            var response = call.Groups[2].Value;
+            if (request != call.Groups[3].Value)
+                throw new InvalidDataException($"Unexpected operation name for {request}");
+            var root = Visit(types[request].Single());
+            operations.Add(request, response == "void" ? [root] : [root, Visit(types[response].Single())]);
+        }
+    }
+    clients.Add(client, operations);
+    foreach (var name in visited)
+    {
+        if (!groups.TryGetValue(name, out var users)) groups.Add(name, users = []);
+        users.Add(client);
     }
 }
 
@@ -76,14 +88,19 @@ string Visit(Type type)
             _ => throw new NotSupportedException(type.ToString())
         };
 
-    var name = TypeName(type);
-    if (visited.TryGetValue(name, out var previous))
+    var model = TypeName(type);
+    if (type == typeof(DataValue) || type == typeof(Money)) return model;
+    // Private references only. The wire keys, discriminators and special formatter names stay unchanged.
+    if (!names.TryGetValue(model, out var name))
     {
-        if (previous != type) throw new InvalidDataException($"Ambiguous name {name}");
-        return name;
+        name = model is "Multilingual" or "MultilingualCollection" or "MultiCurrency" or "DataObject" or "DataValueDataValueTypes"
+            ? model : names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        names.Add(model, name);
     }
-    visited.Add(name, type);
-    if (type == typeof(DataValue) || type == typeof(Money)) return name;
+    if (models.TryGetValue(model, out var previous) && previous != type)
+        throw new InvalidDataException($"Ambiguous name {model}");
+    models[model] = type;
+    if (!visited.Add(name)) return name;
     if (type.GetCustomAttribute<MessagePackFormatterAttribute>() != null)
         throw new NotSupportedException($"Custom formatter for {type}");
 
@@ -117,14 +134,14 @@ static string TypeName(Type type)
     return arguments + name.Split('`')[0];
 }
 
-List<object[]> Fields(Type type)
+List<object[]?> Fields(Type type)
 {
     if (type.GetCustomAttribute<MessagePackObjectAttribute>() == null || type.IsAbstract ||
         type.GetFields().Any(f => f.IsDefined(typeof(KeyAttribute))))
         throw new NotSupportedException(type.ToString());
     var json = (JsonObjectContract)resolver.ResolveContract(type);
     var instance = type.GetConstructor(Type.EmptyTypes) != null ? Activator.CreateInstance(type) : null;
-    var fields = new List<object[]>();
+    var fields = new List<object[]?>();
     foreach (var property in type.GetProperties().Where(p => p.IsDefined(typeof(KeyAttribute)))
                  .OrderBy(p => p.GetCustomAttribute<KeyAttribute>()!.IntKey))
     {
@@ -134,7 +151,10 @@ List<object[]> Fields(Type type)
         if (formatter != null && formatter.FormatterType.Name != "BackwardsCompatibleOrderChannelFormatter")
             throw new NotSupportedException($"{type}.{property.Name}");
         var fieldType = property.PropertyType;
-        var field = new List<object> { key, member.Ignored ? "" : member.PropertyName!, Visit(fieldType) };
+        if (key < fields.Count) throw new InvalidDataException($"Duplicate or invalid key {key} on {type}");
+        // Preserve gaps so the position in this table is the MessagePack slot.
+        while (fields.Count < key) fields.Add(null);
+        var field = new List<object> { member.Ignored ? "" : member.PropertyName!, Visit(fieldType) };
         // A missing JSON property retains the constructor's default. Every binary slot must be written.
         var value = instance != null ? property.GetValue(instance) :
             fieldType.IsValueType ? Activator.CreateInstance(fieldType) : null;
@@ -144,26 +164,40 @@ List<object[]> Fields(Type type)
     return fields;
 }
 
-void Write(string file)
+void WriteContracts()
 {
     var lines = new List<string> {
         "// Generated by npm run gen-messagepack. Do not edit.",
-        "import type { Contracts, Operations } from '../schema';"
+        "import type { Contracts, Registry } from '../schema';",
+        "",
+        "// Model names are used only for contract tests, outside the shipped bundle.",
+        "export const modelNames: Record<string, string> = {"
     };
-    bool full = file == "contracts";
-    if (full) lines.Add("import * as tracking from './tracking';");
-    lines.Add("");
-    lines.Add($"export const hasResponses = {(full ? "true" : "false")};");
-    lines.Add("export const operations: Operations = {");
-    if (full) lines.Add("    ...tracking.operations,");
-    foreach (var (key, value) in operations)
-        lines.Add($"    {key}: {JsonConvert.SerializeObject(value)},");
+    foreach (var (model, name) in names)
+        lines.Add($"    \"{name}\": \"{model}\",");
     lines.Add("};");
-    lines.Add("");
-    lines.Add("export const contracts: Contracts = {");
-    if (full) lines.Add("    ...tracking.contracts,");
-    foreach (var (key, value) in contracts)
-        lines.Add($"    \"{key}\": {JsonConvert.SerializeObject(value, settings)},");
-    lines.Add("};");
-    File.WriteAllText($"{output}/{file}.ts", string.Join('\n', lines) + "\n");
+
+    // Keep each definition in one statically referenced group. Unused groups can be dropped by bundlers.
+    var blocks = groups.GroupBy(pair => string.Join('_', pair.Value)).ToArray();
+    foreach (var block in blocks)
+    {
+        lines.Add("");
+        lines.Add($"const {block.Key}Types: Contracts = {{");
+        foreach (var (key, _) in block)
+            lines.Add($"    \"{key}\": {JsonConvert.SerializeObject(contracts[key], settings)},");
+        lines.Add("};");
+    }
+    foreach (var (client, operations) in clients)
+    {
+        var used = blocks.Where(block => block.First().Value.Contains(client)).Select(block => block.Key + "Types");
+        lines.Add("");
+        lines.Add($"export const {client}: Registry = {{");
+        lines.Add($"    contracts: /*#__PURE__*/ Object.assign({{}}, {string.Join(", ", used)}),");
+        lines.Add("    operations: {");
+        foreach (var (key, value) in operations)
+            lines.Add($"        {key}: {JsonConvert.SerializeObject(value)},");
+        lines.Add("    },");
+        lines.Add("};");
+    }
+    File.WriteAllText($"{output}/contracts.ts", string.Join('\n', lines) + "\n");
 }

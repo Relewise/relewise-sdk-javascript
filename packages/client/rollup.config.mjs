@@ -11,7 +11,7 @@ export default [
         input: 'src/index.ts',
         output: {
             name: 'Relewise',
-            file: pkg.browser,
+            file: 'dist/browser/relewise-client.js',
             format: 'umd',
             sourcemap: true,
         },
@@ -40,14 +40,6 @@ export default [
 	        { file: 'dist/tracker.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
         ],
         plugins: [
-            {
-                name: 'tracking-contracts',
-                resolveId(source, importer) {
-                    if (source.endsWith('/generated/contracts')) {
-                        return this.resolve(source.replace(/contracts$/, 'tracking'), importer);
-                    }
-                },
-            },
             typescript({ tsconfig: './tsconfig.json' }),
         ],
     },

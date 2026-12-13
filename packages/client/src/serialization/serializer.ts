@@ -1,5 +1,5 @@
-import { hasResponses, operations } from './generated/contracts';
-import { decode, encode, UnsupportedContract } from './messagepack/codec';
+import { Registry, UnsupportedContract } from './schema';
+import { decode, encode } from './messagepack/codec';
 
 export type SerializationFormat = 'json' | 'messagepack';
 
@@ -9,7 +9,7 @@ export interface Serializer {
     deserialize<T>(operation: string, response: Response): Promise<T | undefined>;
 }
 
-const json: Serializer = {
+export const json: Serializer = {
     contentType: 'application/json',
     serialize: (_, data) => JSON.stringify(data),
     async deserialize(_, response) {
@@ -21,26 +21,34 @@ const json: Serializer = {
     },
 };
 
-const messagePack: Serializer = {
-    contentType: 'application/x-msgpack',
-    serialize(operation, data) {
-        if (!Object.prototype.hasOwnProperty.call(operations, operation)) throw new UnsupportedContract(operation);
-        return encode(operation, data);
-    },
-    async deserialize<T>(operation: string, response: Response) {
-        if (!hasResponses) return undefined;
-        const type = operations[operation];
+// Tracking only writes requests. Keep the binary reader out of tracking-only builds.
+export function messagePackWriter({ contracts, operations }: Registry): Serializer {
+    return {
+        contentType: 'application/x-msgpack',
+        serialize(operation, data) {
+            if (!Object.prototype.hasOwnProperty.call(operations, operation)) throw new UnsupportedContract(operation);
+            const [request, response] = operations[operation];
+            if (typeof TextEncoder !== 'function' || (response && typeof TextDecoder !== 'function')) {
+                throw new UnsupportedContract(operation);
+            }
+            return encode(contracts, request, data);
+        },
+        async deserialize() { return undefined; },
+    };
+}
+
+export function messagePack(registry: Registry): Serializer {
+    const serializer = messagePackWriter(registry);
+    serializer.deserialize = async function <T>(operation: string, response: Response) {
+        const type = registry.operations[operation][1];
         if (!type || response.status === 204) return undefined;
         if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === json.contentType) {
             return json.deserialize<T>(operation, response);
         }
         const bytes = new Uint8Array(await response.arrayBuffer());
-        return bytes.length ? decode<T>(type, bytes) : undefined;
-    },
-};
-
-export function getSerializer(format: SerializationFormat) {
-    return format === 'json' ? json : messagePack;
+        return bytes.length ? decode<T>(registry.contracts, type, bytes) : undefined;
+    };
+    return serializer;
 }
 
 export function prepareRequest(serializer: Serializer, operation: string, data: unknown) {

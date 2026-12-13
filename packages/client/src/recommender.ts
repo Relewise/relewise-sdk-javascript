@@ -1,3 +1,5 @@
+import { recommendations } from './serialization/generated/contracts';
+import { messagePack } from './serialization/serializer';
 import { RelewiseClient, RelewiseClientOptions, RelewiseOAuthClientOptions, RelewiseRequestOptions } from './relewise.client';
 import { OAuthClientCredentials } from './oauthTokenProvider';
 import {
@@ -45,7 +47,11 @@ import {
     FeedRecommendationNextItemsRequest,
 } from './models/data-contracts';
 
+const serializer = /*#__PURE__*/ messagePack(recommendations);
+
 export class Recommender extends RelewiseClient {
+    protected readonly messagePackSerializer = serializer;
+
     constructor(datasetId: string, apiKey: string, options?: RelewiseClientOptions);
     constructor(datasetId: string, credentials: OAuthClientCredentials, options: RelewiseOAuthClientOptions);
     constructor(datasetId: string, credentials: string | OAuthClientCredentials, options?: RelewiseClientOptions) {

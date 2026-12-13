@@ -19,22 +19,33 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
-      - name: Get latest tag
-        id: get-latest-tag
-        run: echo "tag=$(git describe --tags --abbrev=0)" >> $GITHUB_OUTPUT
-
-      - name: Calculate environment variables
+      # Multiple package tags can point at one commit. Only the published release selects the package.
+      - name: Validate release tag and select npm package
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          echo 'TAG_NAME=${{ steps.get-latest-tag.outputs.tag }}'
-          echo 'PACKAGE_PATH=${{ steps.get-latest-tag.outputs.tag }}' | cut -d '@' -f 1 >> $GITHUB_ENV
+          if [[ ! "$GITHUB_REF_NAME" =~ ^(client|integrations|serialization)@([0-9]+\.[0-9]+\.[0-9]+)(-(alpha|beta|rc)(\.[0-9]+)?)?$ ]]; then
+            echo "::error::Expected a package@version tag with an optional alpha, beta or rc suffix."
+            exit 1
+          fi
+          package="${BASH_REMATCH[1]}"
+          channel="${BASH_REMATCH[4]:-latest}"
+          version=$(node -p "require('./packages/$package/package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "$package@$version" ]]; then
+            echo "::error::Release tag must match $package@$version."
+            exit 1
+          fi
+          if [[ "$channel" == latest && "$PRERELEASE" != false || "$channel" != latest && "$PRERELEASE" != true ]]; then
+            echo "::error::GitHub's pre-release flag must match the package version."
+            exit 1
+          fi
+          echo "PACKAGE_PATH=$package" >> "$GITHUB_ENV"
+          echo "NPM_TAG=$channel" >> "$GITHUB_ENV"
 
       - name: Update version
-        if: ${{ env.PACKAGE_PATH == 'client' }} 
+        if: env.PACKAGE_PATH == 'client'
         run: |
-          VERSION="${{ github.ref_name }}"
-          sed -i "s|\${VERSION}|${VERSION}|g" ./packages/client/src/version.ts
-          echo "Result:"
-          cat ./packages/client/src/version.ts
+          sed -i "s|\${VERSION}|$GITHUB_REF_NAME|g" ./packages/client/src/version.ts
 
       # (optional) ensure a fresh npm with latest trusted-publish bits
       - run: npm i -g npm@latest
@@ -66,19 +77,7 @@ jobs:
         if: ${{ env.PACKAGE_PATH != 'serialization' }}
         working-directory: ./packages/${{ env.PACKAGE_PATH }}
 
-      - name: Determine NPM Tag
-        id: determine-tag
-        run: |
-          VERSION=$(node -p "require('./packages/${{ env.PACKAGE_PATH }}/package.json').version")
-          TAG="latest"
-          if [[ "$VERSION" == *"-alpha"* ]]; then
-            TAG="alpha"
-          elif [[ "$VERSION" == *"-beta"* ]]; then
-            TAG="beta"
-          fi
-          echo "NPM_TAG=$TAG" >> $GITHUB_ENV
-          echo "Publishing version $VERSION with tag $TAG"
-
       - name: Publish to NPM
-        run: npm publish --access public --tag $NPM_TAG
+        # The SDK build already ran above. Avoid running its publish lifecycle script a second time.
+        run: npm publish --access public --tag "$NPM_TAG" --ignore-scripts
         working-directory: ./packages/${{ env.PACKAGE_PATH }}

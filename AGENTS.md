@@ -8,9 +8,10 @@ The repository is a multi-package TypeScript SDK. Follow this guide to keep chan
 ## Repository Map
 - `packages/client`: `@relewise/client` public SDK (search/recommendation/tracking clients, builders, models, factories).
 - `packages/integrations`: `@relewise/integrations` package for entity update/integration flows.
+- `packages/serialization`: shared JSON and MessagePack runtime and generated binary contracts for both SDKs.
 - `packages/code-analyzer`: internal TypeScript analyzer used for MCP ingestion payload generation.
 - `.github/workflows`: CI, publishing, dependabot auto-merge, and MCP ingestion workflows.
-- `.github/dependabot.yml`: monthly grouped dependency updates for `client`, `integrations`, and GitHub Actions.
+- `.github/dependabot.yml`: monthly grouped GitHub Actions updates.
 
 ## Repository Skills
 - `upgrade-dependencies`:
@@ -30,9 +31,19 @@ The repository is a multi-package TypeScript SDK. Follow this guide to keep chan
 - Treat generated files as generated. In particular:
   - `packages/client/src/models/data-contracts.ts` is generated from Swagger.
   - Use `npm run gen-api` in `packages/client` when API contract regeneration is required.
+  - `npm run gen-messagepack` in `packages/client` uses .NET 11 and the pinned Relewise.Client to regenerate the serializer contracts and client test fixtures. Swagger generation alone cannot update binary contracts.
 - Avoid manual edits that conflict with generation/build outputs unless the change is intentionally part of that pipeline.
 
 ## Runbook
+
+### `packages/serialization` (before either SDK)
+Run from the repository root. Rebuild after regenerating MessagePack contracts.
+
+```powershell
+npm --prefix ./packages/serialization ci
+npm --prefix ./packages/serialization run build
+npm --prefix ./packages/serialization test
+```
 
 ### `packages/client`
 ```powershell
@@ -40,6 +51,7 @@ cd packages/client
 npm ci
 npm run gen-api
 npm run build
+node tests/browser-bundles.cjs
 npm run build:types
 npm test
 # Conditional (requires secrets):
@@ -50,7 +62,10 @@ npm run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://api
 ```powershell
 cd packages/integrations
 npm ci
+# When validating the matching SDKs, build client first and use it in place of the released peer.
+npm install --no-save --ignore-scripts ../client
 npm run build
+node tests/shared-client.cjs
 npm run build:types
 npm test
 # Conditional (requires secrets):
@@ -66,6 +81,7 @@ npm run codeAnalyzer -- '..\integrations\tsconfig.json' '@relewise/integrations'
 ```
 
 ## Validation Policy (CI-Aligned, Pragmatic)
+- For shared runtime or packaging changes, validate both SDKs. Follow the [checkout build and consumer checks](packages/client/dev.guide.md#building-from-a-checkout) to test the local packages together.
 - Required for normal code changes:
   - Build and unit tests for each touched package.
 - Integration tests:
@@ -119,5 +135,5 @@ Each PR should include:
 - `packages/client/src/models/data-contracts.ts` is generated; avoid manual drift.
 - `swagger-typescript-api` major changes can break `npm run gen-api`; dependency upgrades touching client codegen tooling must run `npm --prefix .\packages\client run gen-api` before first push.
 - PowerShell-generated PR body files can corrupt Markdown symbols if encoding/escaping is mishandled; write with `Set-Content -Encoding utf8` and avoid expandable here-strings for Markdown-heavy content.
-- `client` and `integrations` are versioned separately and keep separate lockfiles.
+- All three packages have separate lockfiles. Both SDKs must pin the same exact serializer version and retain their sibling lockfile links. See the [release guide](packages/client/dev.guide.md#release-order) before changing versions or preparing a GitHub Release.
 - Some `client` integration tests depend on data prepared by `integrations` integration tests.

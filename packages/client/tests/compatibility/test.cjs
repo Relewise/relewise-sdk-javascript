@@ -29,7 +29,7 @@ function install(name, serializer, clientSpec, integrationsSpec, clientFormat, i
     mkdirSync(dir);
     writeFileSync(join(dir, 'package.json'), '{"private":true}');
     // Supply the unpublished tarball in place of the registry version.
-    npm(dir, 'install', '--no-audit', '--no-fund', '--no-package-lock', serializer, clientSpec, integrationsSpec);
+    npm(dir, 'install', '--strict-peer-deps', '--no-audit', '--no-fund', '--no-package-lock', serializer, clientSpec, integrationsSpec);
     copyFileSync(join(__dirname, 'runtime.mjs'), join(dir, 'runtime.mjs'));
     execFileSync(process.execPath, ['runtime.mjs', clientFormat, integrationFormat, shared], { cwd: dir, stdio: 'inherit' });
     return dir;
@@ -115,7 +115,11 @@ async function test() {
     await checkPeer(pair, binary, false);
 
     // Check independent upgrades, including the oldest supported stable peer.
-    const previous = install('released-integrations', serializer, sdk, '@relewise/integrations@1.2.0', binary, json, 'bundled');
+    // Integrations 1.2.0 only accepts a 2.x client. Keep checking its exports on a supported
+    // pair when testing a new client major. The candidate pair must always install together.
+    const clientV2 = load('@relewise/client/package.json').version.startsWith('2.');
+    const previous = install('released-integrations', serializer, clientV2 ? sdk : '@relewise/client@2.30.0',
+        '@relewise/integrations@1.2.0', clientV2 ? binary : json, json, 'bundled');
     checkExports('@relewise/integrations', previous, pair);
     for (const version of ['2.29.0', '2.30.0']) {
         const dir = install('client-' + version, serializer, '@relewise/client@' + version, integrations, json, json);

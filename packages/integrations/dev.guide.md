@@ -1,5 +1,8 @@
 ## Usage
 
+Build the sibling serializer first. Follow the [checkout and compatibility checks](../client/dev.guide.md#building-from-a-checkout)
+to test integrations with the local client and released peers.
+
 The following tasks are available for `npm run`:
 
 - `dev`: Run Rollup in watch mode to detect changes to files during development
@@ -40,28 +43,9 @@ Once development completes, `unlink` both your library and test app projects.
 npm unlink
 ```
 
-## Release Publishing
+## Publishing
 
-Update your `package.json` to next version number, and remember to tag a release.
-
-Once ready to submit your package to the NPM Registry, execute the following tasks via `npm` (or `yarn`):
-
-- `npm run clean` &mdash; Assure a clean build
-- `npm run gen-api` &mdash; Generate the typescript API interfaces
-- `npm run build` &mdash; Build the package
-- `npm run build:types` &mdash; Build API Extractor d.ts declaration
-
-Assure the proper npm login:
-
-```
-npm login
-```
-
-Submit your package to the registry:
-
-```
-npm publish --access public
-```
+Follow the [shared release procedure](../client/dev.guide.md#release-order) for version selection, npm setup and GitHub Releases.
 
 ## Testing
 

@@ -7,6 +7,11 @@ on:
 
 jobs:
   analyze-code:
+    # Only stable SDK releases should refresh the public SDK documentation.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.release.prerelease &&
+      (startsWith(github.ref_name, 'client@') || startsWith(github.ref_name, 'integrations@')))
     runs-on: ubuntu-latest
 
     steps:

@@ -8,7 +8,18 @@ npm run build
 npm test
 ```
 
-Then run `npm ci`, `npm run build`, `npm run build:types` and `npm test` in the SDK package.
+Run `npm ci`, `npm run build`, `node tests/browser-bundles.cjs`, `npm run build:types` and `npm test`
+from `packages/client`. To test integrations with that same client, run these from `packages/integrations`.
+
+```sh
+npm ci
+npm install --no-save --ignore-scripts ../client
+npm run build
+node tests/shared-client.cjs
+npm run build:types
+npm test
+```
+
 The SDK lockfiles link to the sibling serialization directory for development. Their published
 manifests pin the same exact npm version so consumers can share one copy. Keep the two pins
 and the serializer version in sync when updating the lockfiles.
@@ -43,11 +54,52 @@ Rebuild the serializer after regenerating contracts or changing the codec.
 
 ## Release order
 
-When the runtime or generated contracts change, release `serialization@<version>` first.
-The SDK release workflow checks both JavaScript builds against the published serializer.
-Release the matching client and integrations packages after that check can pass. Older
-client peers continue to use JSON. Applications using different serializer versions may
-bundle more than one copy until both SDKs are upgraded.
+### Prepare the release
+
+1. Complete PR review, confirm the required API contracts are deployed, and regenerate and test
+   the binary contracts. Agree on each package version before tagging. Update its manifest and
+   lockfile. A new client major also needs a compatible integrations peer range and clean install
+   tests with the oldest supported client and the new client. For a prerelease, verify the peer
+   range explicitly accepts the prerelease version. Published integrations 1.2.0 requires
+   client 2.x, so customers moving to a new major must upgrade integrations first or at the same time.
+2. When the runtime, generated contracts or emitted serializer files change, choose an unused
+   serializer version. Update the exact dependency in both SDKs and the corresponding lockfiles.
+   Keep the sibling links for development. Different versions can bundle two copies.
+3. Run the [checkout checks](#building-from-a-checkout) and inspect `npm pack --dry-run` in each
+   package. Include migration notes for proxies or consumers that require explicit JSON.
+
+### First serializer publication only
+
+An authorized npm maintainer must [create the package](https://docs.npmjs.com/cli/commands/npm-trust/)
+before configuring its trusted publisher. After approval, use a disposable copy of the reviewed
+`packages/serialization` directory. Choose an unused beta version there, such as `1.0.0-beta.1`,
+with `npm version 1.0.0-beta.1 --no-git-tag-version --ignore-scripts`. Build and test as above.
+Confirm the package name and prerelease version with `npm pack --dry-run`. From that copy only,
+publish with `npm publish --access public --tag beta`. This is a public npm release.
+
+In the package's [trusted publishing settings](https://docs.npmjs.com/trusted-publishers/), select
+GitHub Actions, organization `Relewise`, repository `relewise-sdk-javascript`, workflow `publish.yml`,
+no environment, and allow direct `npm publish`. Configure this when ready for the first successful
+workflow publish within two days. The manual beta already exists on npm, so skip a GitHub Release
+for it. Use a fresh version for the automated publication.
+
+### GitHub Releases
+
+Publish a separate GitHub Release for each changed package from the reviewed commit.
+Several tags may point at that commit. Use the previous tag of the **same package** for release
+notes. The repository has one Latest badge, so reserve it for the stable client release.
+
+1. Publish `serialization@<version>` first when it changed. Wait for the workflow to succeed and
+   verify `npm view @relewise/serialization@<version> version` before publishing either SDK.
+2. Publish `integrations@<version>` before `client@<version>` when integrations adds support for a
+   new client major. Otherwise either SDK can follow the serializer. Verify each workflow separately.
+3. Smoke-test a clean install of the published SDKs and check `npm ls @relewise/serialization` for one copy.
+
+Publishing a GitHub Release triggers [npm publication](../../.github/workflows/publish.yml).
+Saving a draft or pushing a tag alone does not. Each tag must match the package manifest.
+Mark alpha, beta and rc versions as GitHub pre-releases. They publish under the matching npm
+dist-tag. Stable releases publish under `latest` for that package. Before retrying a failed
+workflow, check whether the version already exists on npm.
 
 ## Development
 
@@ -79,29 +131,6 @@ Once development completes, `unlink` both your library and test app projects.
 
 ```
 npm unlink
-```
-
-## Release Publishing
-
-Update your `package.json` to next version number, and remember to tag a release.
-
-Once ready to submit your package to the NPM Registry, execute the following tasks via `npm` (or `yarn`):
-
-- `npm run clean` &mdash; Assure a clean build
-- `npm run gen-api` &mdash; Generate the typescript API interfaces
-- `npm run build` &mdash; Build the package
-- `npm run build:types` &mdash; Build API Extractor d.ts declaration
-
-Assure the proper npm login:
-
-```
-npm login
-```
-
-Submit your package to the registry:
-
-```
-npm publish --access public
 ```
 
 ## Testing

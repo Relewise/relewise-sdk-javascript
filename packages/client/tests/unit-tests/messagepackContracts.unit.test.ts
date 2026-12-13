@@ -1,5 +1,45 @@
 import ts from 'typescript';
-import { search, tracking, recommendations, integrations, modelNames } from '../../src/serialization/generated/contracts';
+import { search, tracking, recommendations, integrations, modelNames, dataValueTags } from '../../src/serialization/generated/contracts';
+import { decode, encode } from '../../src/serialization/messagepack/codec';
+import { RequestWriter } from '../../src/serialization/messagepack/writer';
+
+// Use non-default values so a missing field cannot pass by returning its constructor default.
+const deprecatedValues: Record<string, unknown> = {
+    channel: { name: 'Web', subChannel: { name: 'Store' } },
+    subChannel: 'Store',
+    trackingNumber: 'Order-aBc',
+    multiplyWeightBy: 1.25,
+    explodedVariants: 3,
+    recommendations: { take: 7 },
+    excludeResultsWithoutVariant: true,
+    type: 'Word',
+    recommendVariant: false,
+};
+
+test('DataValue tags match the .NET formatter for every type', () => {
+    for (const [type, tag] of Object.entries(dataValueTags)) {
+        const value = type === 'Double' ? 0 : type === 'Boolean' ? false : null;
+        const bytes = encode(tracking.contracts, 'DataValue', { type, value });
+        expect({ type, tag: bytes[0] }).toEqual({ type, tag });
+        expect(decode(tracking.contracts, 'DataValue', bytes)).toMatchObject({ type });
+    }
+});
+
+test.each([
+    ['ProductDataIntegerValueFacet', 4],
+    ['ContentDataIntegerValueFacet', 8],
+] as const)('preserves obsolete %s query and result tags', (name, tag) => {
+    for (const [family, namespace, suffix] of [['Facet', 'Queries', ''], ['FacetResult', 'Result', 'Result']]) {
+        const type = Object.keys(modelNames).find(id => modelNames[id] === family)!;
+        const facet = {
+            $type: `Relewise.Client.DataTypes.Search.Facets.${namespace}.${name}${suffix}, Relewise.Client`,
+            key: 'Size', field: 'Data', selected: [12, 42],
+        };
+        const bytes = encode(search.contracts, type, facet, new RequestWriter());
+        expect(bytes[1]).toBe(tag);
+        expect(decode(search.contracts, type, bytes)).toMatchObject(facet);
+    }
+});
 
 test('binary contracts cover the public Swagger properties', () => {
     const file = 'src/models/data-contracts.ts';
@@ -22,12 +62,21 @@ test('binary contracts cover the public Swagger properties', () => {
             missing.push(name);
             continue;
         }
-        const keys = new Set(contract.map(field => field?.[0]));
+        const keys = new Set(contract.flatMap(field => field ? [field[0], field[3]] : []));
         for (const property of checker.getPropertiesOfType(model)) {
-            // Discriminators are represented by unions. Legacy aliases use JSON when supplied.
-            if (property.name === '$type' || property.name === 'channel' && property.getJsDocTags().some(t => t.name === 'deprecated')
-                || name === 'Order' && property.name === 'trackingNumber') continue;
+            // Discriminators are represented by unions. Deprecated properties must still be covered.
+            if (property.name === '$type') continue;
             if (!keys.has(property.name)) missing.push(name + '.' + property.name);
+            if (!property.getJsDocTags().some(t => t.name === 'deprecated')) continue;
+            const value = deprecatedValues[property.name];
+            expect(value).toBeDefined();
+            const input = { [property.name]: value };
+            const alias = contract.find(field => field?.[3] === property.name)?.[3];
+            const source = alias === 'channel' ? { user: {}, ...input } : input;
+            const expected = alias === 'channel' ? { user: input }
+                : alias === 'trackingNumber' ? { orderNumber: value } : input;
+            const bytes = encode(contracts, id, source, new RequestWriter());
+            expect({ [name]: decode(contracts, id, bytes) }).toMatchObject({ [name]: expected });
         }
     }
     expect(missing).toEqual([]);
@@ -52,7 +101,8 @@ test.each(Object.entries({ tracking, search, recommendations, integrations }))(
             if (Array.isArray(contract)) {
                 for (const field of contract) if (field) check(field[1]);
             } else if ('union' in contract) {
-                for (const [subtype] of Object.values(contract.union)) check(subtype);
+                expect(client).not.toBe('tracking');
+                for (const subtype of contract.union) if (subtype) check(subtype[0]);
             }
         }
         expect([...missing]).toEqual([]);

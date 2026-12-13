@@ -2,7 +2,8 @@ import version from './version';
 import { debugState, disableDebug, enableDebug, startDebug } from './debug';
 import { isInvalidTokenResponse } from './oauthChallenge';
 import { OAuthClientCredentials, OAuthTokenProvider } from './oauthTokenProvider';
-import { json, prepareRequest, SerializationFormat, Serializer } from './serialization/serializer';
+import { json, SerializationFormat, Serializer } from './serialization/serializer';
+import { unsupported } from './serialization/schema';
 
 export type { SerializationFormat } from './serialization/serializer';
 
@@ -76,7 +77,7 @@ export abstract class RelewiseClient {
         disableDebug();
     }
 
-    private readonly serialization: SerializationFormat;
+    private readonly serialization?: SerializationFormat;
     protected readonly messagePackSerializer: Serializer = json;
     protected readonly datasetId: string;
     protected readonly apiKey: string;
@@ -92,7 +93,7 @@ export abstract class RelewiseClient {
         if (!datasetId) throw new Error('Dataset id cannot be null or empty. Please contact Relewise if you don\'t have an account already or would like a free demo license');
 
         this.datasetId = datasetId;
-        this.serialization = options?.serialization ?? RelewiseClient.defaultSerialization ?? 'messagepack';
+        this.serialization = options?.serialization ?? RelewiseClient.defaultSerialization;
         this.apiKey = typeof credentials === 'string' ? credentials : '';
 
         if (typeof credentials === 'string') {
@@ -120,7 +121,10 @@ export abstract class RelewiseClient {
 
     protected async request<TRequest, TResponse>(name: string, data: TRequest, options?: RelewiseRequestOptions): Promise<TResponse | undefined> {
         const requestUrl = this.createRequestUrl(this._serverUrl, this.datasetId, this._urlPath, name);
-        const { serializer, body } = prepareRequest(this.serialization === 'json' ? json : this.messagePackSerializer, name, data);
+        // Legacy subclasses without binary contracts default to JSON. An explicit choice always wins.
+        const serializer = this.serialization === 'json' ? json : this.messagePackSerializer;
+        if (serializer === json && this.serialization === 'messagepack') unsupported(name);
+        const body = serializer.serialize(name, data);
         const debug = debugState.enabled ? startDebug(name, data, body, serializer.contentType) : undefined;
         let response: Response | undefined;
 

@@ -40,11 +40,11 @@ test('logs decoded objects and actual MessagePack size for existing clients only
     expect(JSON.stringify(log.mock.calls)).not.toContain('private-key');
 });
 
-test('reports automatic JSON fallback and UTF-8 bytes for an empty tracking response', async () => {
+test('reports explicit JSON and UTF-8 bytes for an empty tracking response', async () => {
     const { log } = capture();
     const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
     RelewiseClient.enableDebug('session');
-    const tracker = new Tracker('dataset', 'key');
+    const tracker = new Tracker('dataset', 'key', { serialization: 'json' });
     await tracker.trackFeedItemPreview({ user: { temporaryId: 'Blå 🌍' }, feedId: '{01234567-89ab-cdef-0123-456789abcdef}' });
     const body = send.mock.calls[0][1]!.body as string;
     expect(log).toHaveBeenCalledWith('Serialization', 'JSON');

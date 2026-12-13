@@ -4,7 +4,7 @@ import {
     RelewiseClient, SearchCollectionBuilder, Searcher, SerializationFormat, Tracker, UserFactory,
 } from '../../src';
 import { decode, encode } from '../../src/serialization/messagepack/codec';
-import { WriterWithDates } from '../../src/serialization/messagepack/writer';
+import { RequestWriter } from '../../src/serialization/messagepack/writer';
 import { search, tracking, recommendations, integrations, modelNames } from '../../src/serialization/generated/contracts';
 
 const fixtures = require('./messagepack.fixtures.json');
@@ -55,6 +55,17 @@ test('resets the global override and shares it across clients', async () => {
     await recommender.recommendPopularProducts(new PopularProductsBuilder(settings).build());
     expect(send.mock.calls[0][1]?.headers).toMatchObject({ Accept: json });
     expect(send.mock.calls[1][1]?.headers).toMatchObject({ Accept: binary });
+});
+
+test('a custom client without binary contracts rejects explicit MessagePack before dispatch', async () => {
+    class Extension extends RelewiseClient {
+        run() { return this.request('CustomOperation', {}); }
+    }
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));
+    await new Extension('dataset', 'key').run();
+    expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'Content-Type': json });
+    await expect(new Extension('dataset', 'key', { serialization: 'messagepack' }).run()).rejects.toThrow('CustomOperation');
+    expect(send).toHaveBeenCalledTimes(1);
 });
 
 test('reconstructs the .NET JSON shape of a batch, including union tags, dates and custom formatters', async () => {
@@ -116,26 +127,114 @@ test('encodes compact campaign IDs like dashed GUIDs without changing ordinary s
         .toMatchObject({ displayAdClick: { campaignId, displayAdId: compact } });
 });
 
-test('leaves other GUID formats for the JSON parser before dispatch', async () => {
+test('sends braced and parenthesized GUIDs as MessagePack and rejects malformed IDs before dispatch', async () => {
     const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-    const feedId = '{01234567-89ab-cdef-0123-456789abcdef}';
-    await new Tracker('dataset', 'key').trackFeedItemPreview({ user: {}, feedId });
-    expect(send).toHaveBeenCalledTimes(1);
-    const init = send.mock.calls[0][1]!;
-    expect(init.headers).toMatchObject({ 'Content-Type': json });
-    expect(JSON.parse(init.body as string).preview.feedId).toBe(feedId);
+    const id = '01234567-89ab-cdef-0123-456789abcdef';
+    const tracker = new Tracker('dataset', 'key');
+    for (const feedId of [id, ' {' + id + '} ', '(' + id + ')']) {
+        await tracker.trackFeedItemPreview({ user: {}, feedId });
+    }
+    await expect(tracker.trackFeedItemPreview({ user: {}, feedId: '{' + id + ')' })).rejects.toThrow('GUID');
+    expect(send).toHaveBeenCalledTimes(3);
+    for (const [, init] of send.mock.calls) {
+        expect(init?.headers).toMatchObject({ 'Content-Type': binary });
+        expect(init?.body).toEqual(send.mock.calls[0][1]?.body);
+    }
 });
 
-test('preserves zone-less filter cutoffs in JSON for searches and batches', async () => {
+test('maps obsolete trackingNumber only when orderNumber is absent and preserves Order.channel', async () => {
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    const tracker = new Tracker('dataset', 'key');
+    const order = { orderNumber: 'New', user: {}, subtotal: { currency: 'DKK', amount: 0 }, lineItems: [] };
+    await tracker.trackOrder(order);
+    await tracker.trackOrder({ ...order, trackingNumber: 'Old' });
+    expect(send.mock.calls[1][1]?.headers).toMatchObject({ 'Content-Type': binary });
+    expect(send.mock.calls[1][1]?.body).toEqual(send.mock.calls[0][1]?.body);
+
+    const type = tracking.operations.TrackOrderRequest[0];
+    const data = { order: { trackingNumber: 'Old', channel: { name: 'Web' }, subChannel: 'Store' } };
+    const bytes = encode(tracking.contracts, type, data);
+    expect(decode(tracking.contracts, type, bytes)).toMatchObject({
+        order: { orderNumber: 'Old', channel: { name: 'Web' }, subChannel: 'Store' },
+    });
+});
+
+test('honors the legacy Channel setter in .NET property order without changing a shared user', async () => {
     const send = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));
     const searcher = new Searcher('dataset', 'key');
-    const cutoff = '2025-01-02T03:04:05';
-    const viewed = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyViewedByUserFilter(cutoff)).build();
-    const purchased = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyPurchasedByUserFilter(cutoff)).build();
-    const batch = new SearchCollectionBuilder().addRequest(request).addRequest(purchased).build();
-    await searcher.searchProducts(viewed);
-    await searcher.batch(batch);
-    expect(send.mock.calls.map(([, init]) => init?.body)).toEqual([JSON.stringify(viewed), JSON.stringify(batch)]);
+    const user = Object.freeze({ channel: { name: 'Current' } });
+    const channel = { name: 'Legacy', subChannel: { name: 'MixedCase' } };
+    const query = { ...request, user };
+    const legacy = { ...query, channel };
+    await searcher.searchProducts(legacy);
+    await searcher.searchProducts({ ...query, user: { channel } });
+    await searcher.searchProducts({ channel, ...query });
+    await searcher.searchProducts({ ...query, channel: null });
+    await searcher.searchProducts(query);
+    await searcher.batch(new SearchCollectionBuilder().addRequest(legacy).build());
+    await searcher.batch(new SearchCollectionBuilder().addRequest({ ...query, user: { channel } }).build());
+    for (const [, init] of send.mock.calls) expect(init?.headers).toMatchObject({ 'Content-Type': binary });
+    const bodies = send.mock.calls.map(([, init]) => init?.body);
+    expect(bodies[0]).toEqual(bodies[1]);
+    expect(bodies[0]).not.toEqual(bodies[4]);
+    expect(bodies[2]).toEqual(bodies[4]);
+    expect(bodies[3]).toEqual(bodies[4]);
+    expect(bodies[5]).toEqual(bodies[6]);
+    expect(user.channel.name).toBe('Current');
+});
+
+test('encodes zone-less filter cutoffs as UTC in MessagePack for searches and batches', async () => {
+    const send = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));
+    const searcher = new Searcher('dataset', 'key');
+    for (const cutoff of ['2025-01-02T03:04:05', '2025-01-02T03:04:05Z']) {
+        const viewed = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyViewedByUserFilter(cutoff)).build();
+        const purchased = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyPurchasedByUserFilter(cutoff)).build();
+        await searcher.searchProducts(viewed);
+        await searcher.batch(new SearchCollectionBuilder().addRequest(request).addRequest(purchased).build());
+    }
+    expect(send).toHaveBeenCalledTimes(4);
+    for (const [, init] of send.mock.calls) expect(init?.headers).toMatchObject({ 'Content-Type': binary });
+    expect(send.mock.calls[0][1]?.body).toEqual(send.mock.calls[2][1]?.body);
+    expect(send.mock.calls[1][1]?.body).toEqual(send.mock.calls[3][1]?.body);
+});
+
+function dateBytes(value: string) {
+    return encode(search.contracts, 'date', value, new RequestWriter());
+}
+
+test('accepts the native calendar rollover in Node to avoid validating every timestamp twice', () => {
+    // Node, Chromium and Firefox roll this date into March. WebKit can reject it instead.
+    expect(dateBytes('2025-02-29T15:10:01Z')).toEqual(dateBytes('2025-03-01T15:10:01Z'));
+    expect(dateBytes('2024-02-29T15:10:01Z')).not.toEqual(dateBytes('2024-03-01T15:10:01Z'));
+});
+
+test('uses the pinned .NET DateTimeOffset bytes for decimal separators and seven-digit fractions', () => {
+    for (const separator of [',', '.']) {
+        expect(dateBytes('2025-02-28T15:10:01' + separator + '001Z')).toEqual(new Uint8Array(Buffer.from('92d7ff003d090067c1d1c900', 'hex')));
+    }
+    expect(dateBytes('2024-02-29T15:10:01.1234567+02:00')).toEqual(new Uint8Array(Buffer.from('92d7ff1d6f32f065e09e4978', 'hex')));
+    expect(dateBytes('2025-02-28T15:10:01.99999999Z')).toEqual(dateBytes('2025-02-28T15:10:02Z'));
+});
+
+// Serialize the SinceUtc parsed by the pinned .NET client, including both directions of midpoint rounding.
+test.each([
+    ['0000010499', '92d7ff00000fa06776022500'],
+    ['00000105', '92d7ff000011306776022500'],
+    ['0000010501', '92d7ff000011306776022500'],
+    ['12345645', '92d7ff1d6f2e406776022500'],
+    ['12345675', '92d7ff1d6f34806776022500'],
+    ['99999995', '92d6ff6776022600'],
+])('matches .NET DateTimeOffset tick rounding for .%s seconds', (fraction, expected) => {
+    const bytes = dateBytes('2025-01-02T03:04:05.' + fraction + 'Z');
+    expect(Buffer.from(bytes).toString('hex')).toBe(expected);
+});
+
+test.each(['invalid', '2025-01-02T25:00:00Z', '2025-01-02T10:00:00+14:01', '2025-01-02T10:00:00-03:60',
+    '0001-01-01T00:00:00+01:00', '9999-12-31T23:59:59-01:00'])('rejects invalid cutoff %s before dispatch', async cutoff => {
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));
+    const query = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyViewedByUserFilter(cutoff)).build();
+    await expect(new Searcher('dataset', 'key').searchProducts(query)).rejects.toThrow(RangeError);
+    expect(send).not.toHaveBeenCalled();
 });
 
 test.each(['Z', '+05:30', '-08:00'])('keeps explicit time zone %s in MessagePack', async zone => {
@@ -144,17 +243,77 @@ test.each(['Z', '+05:30', '-08:00'])('keeps explicit time zone %s in MessagePack
     const query = new ProductSearchBuilder(settings).filters(f => f.addProductRecentlyViewedByUserFilter(cutoff)).build();
     await new Searcher('dataset', 'key').searchProducts(query);
     expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'Content-Type': binary });
-    const bytes = encode(search.contracts, 'date', cutoff, new WriterWithDates());
+    const bytes = dateBytes(cutoff);
     expect(decode(search.contracts, 'date', bytes)).toBe(cutoff.replace('Z', '+00:00'));
 });
 
-test.each([true, null])('preserves an unknown property set to %s using JSON before dispatch', async futureSetting => {
+test.each([true, null])('never switches to JSON for an unknown property set to %s', async futureSetting => {
     const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(fixtures.expected));
     const extended = { ...request, futureSetting };
-    await new Searcher('dataset', 'key').searchProducts(extended);
+    await expect(new Searcher('dataset', 'key').searchProducts(extended)).rejects.toThrow('futureSetting');
+    RelewiseClient.defaultSerialization = 'messagepack';
+    await expect(new Searcher('dataset', 'key').searchProducts(extended)).rejects.toThrow('futureSetting');
+    await new Searcher('dataset', 'key', { serialization: 'json' }).searchProducts(extended);
+    RelewiseClient.defaultSerialization = 'json';
+    await expect(new Searcher('dataset', 'key', { serialization: 'messagepack' }).searchProducts(extended)).rejects.toThrow('futureSetting');
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'Content-Type': json });
     expect(send.mock.calls[0][1]?.body).toBe(JSON.stringify(extended));
+});
+
+test.each(['Double', 'Boolean'] as const)('rejects an absent %s payload instead of sending nil or inventing a value', async type => {
+    const send = jest.spyOn(globalThis, 'fetch');
+    for (const value of [undefined, null]) {
+        const user = { data: { number: { type, value, isCollection: false } } };
+        await expect(new Searcher('dataset', 'key').searchProducts({ ...request, user })).rejects.toThrow(type + '.value');
+    }
+    expect(send).not.toHaveBeenCalled();
+});
+
+test('rejects unknown fields in custom MessagePack formats without dispatching a request', async () => {
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));
+    const searcher = new Searcher('dataset', 'key');
+    const money = { amount: 10, currency: { value: 'DKK' } };
+    const price = { type: 'Money' as const, value: money, isCollection: false };
+    const list = DataValueFactory.stringCollection(['Blue']);
+    const cases = [
+        ['DataValue.extra', { ...price, extra: null }],
+        ['Money.extra', { ...price, value: { ...money, extra: true } }],
+        ['Currency.extra', { ...price, value: { ...money, currency: { value: 'DKK', extra: false } } }],
+        ['StringList.extra', { ...list, value: { ...list.value, extra: 0 } }],
+    ] as const;
+    for (const [field, item] of cases) {
+        const user = { ...settings.user, data: { nested: DataValueFactory.object({ item }) } };
+        const query = new ProductSearchBuilder({ ...settings, user }).build();
+        await expect(searcher.searchProducts(query)).rejects.toThrow(field);
+        const batch = new SearchCollectionBuilder().addRequest(request).addRequest(query).build();
+        await expect(searcher.batch(batch)).rejects.toThrow(field);
+    }
+    expect(send).not.toHaveBeenCalled();
+});
+
+test('keeps all DataValue factories on MessagePack and treats date-like strings as plain text', async () => {
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(response(fixtures.response));
+    const text = '2025-02-29T15:10:01,001';
+    const data = {
+        text: { ...DataValueFactory.string(text), extra: undefined },
+        number: DataValueFactory.number(1.5),
+        boolean: DataValueFactory.boolean(true),
+        strings: DataValueFactory.stringCollection(['Blue']),
+        numbers: DataValueFactory.doubleCollection([1.5]),
+        booleans: DataValueFactory.booleanCollection([false]),
+        prices: DataValueFactory.multiCurrency([{ amount: 10, currency: 'DKK' }]),
+        name: DataValueFactory.multilingual([{ value: 'Blå', language: 'da' }]),
+        names: DataValueFactory.multilingualCollection([{ values: ['Blå'], language: 'da' }]),
+        nested: DataValueFactory.object({ text: DataValueFactory.string('nested') }),
+        objects: DataValueFactory.objectCollection([{ text: DataValueFactory.string('items') }]),
+    };
+    const query = new ProductSearchBuilder({ ...settings, user: { ...settings.user, data } }).build();
+    await new Searcher('dataset', 'key').searchProducts(query);
+    const init = send.mock.calls[0][1]!;
+    expect(init.headers).toMatchObject({ 'Content-Type': binary });
+    expect(decode(search.contracts, search.operations.ProductSearchRequest[0], init.body as Uint8Array))
+        .toMatchObject({ user: { data: { text: { value: text }, prices: { value: { values: [{ amount: 10 }] } } } } });
 });
 
 test('omits undefined extensions without forcing JSON', async () => {
@@ -164,7 +323,7 @@ test('omits undefined extensions without forcing JSON', async () => {
     expect(Buffer.from(send.mock.calls[0][1]?.body as Uint8Array).toString('base64')).toBe(fixtures.search);
 });
 
-test.each(['TextEncoder', 'TextDecoder'] as const)('imports and uses JSON when %s is unavailable', async missing => {
+test.each(['TextEncoder', 'TextDecoder'] as const)('requires %s only for operations using it', async missing => {
     const send = jest.spyOn(globalThis, 'fetch')
         .mockResolvedValueOnce(Response.json(fixtures.expected))
         .mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -174,33 +333,50 @@ test.each(['TextEncoder', 'TextDecoder'] as const)('imports and uses JSON when %
         let sdk!: typeof import('../../src');
         jest.isolateModules(() => { sdk = require('../../src'); });
         const query = new sdk.ProductSearchBuilder(settings).build();
-        const result = await new sdk.Searcher('dataset', 'key').searchProducts(query);
+        await expect(new sdk.Searcher('dataset', 'key').searchProducts(query)).rejects.toThrow(missing);
+        const result = await new sdk.Searcher('dataset', 'key', { serialization: 'json' }).searchProducts(query);
         expect(result).toStrictEqual(fixtures.expected);
         expect(send.mock.calls[0][1]?.headers).toMatchObject({ Accept: json, 'Content-Type': json });
         expect(send.mock.calls[0][1]?.body).toBe(JSON.stringify(query));
 
-        await new sdk.Tracker('dataset', 'key').trackProductView({ productId: 'A', user: {} });
-        expect(send.mock.calls[1][1]?.headers).toMatchObject({ 'Content-Type': missing === 'TextEncoder' ? json : binary });
-        expect(send).toHaveBeenCalledTimes(2);
+        const tracking = new sdk.Tracker('dataset', 'key').trackProductView({ productId: 'A', user: {} });
+        if (missing === 'TextEncoder') {
+            await expect(tracking).rejects.toThrow(missing);
+            expect(send).toHaveBeenCalledTimes(1);
+        } else {
+            await tracking;
+            expect(send.mock.calls[1][1]?.headers).toMatchObject({ 'Content-Type': binary });
+        }
     } finally {
         Object.defineProperty(globalThis, missing, original);
     }
 });
 
-test('selects JSON for facets missing a .NET result tag, including in batches', async () => {
+test('only sends facets with matching .NET result tags, including in batches', async () => {
     const send = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));
     const searcher = new Searcher('dataset', 'key');
     const content = new ContentSearchBuilder(settings).facets(f => f.addContentDataObjectFacet('key')).build();
     const category = new ProductCategorySearchBuilder(settings).facets(f => f.addProductCategoryDataObjectFacet('key')).build();
     const batch = new SearchCollectionBuilder().addRequest(request).addRequest(content).build();
-    await searcher.searchContents(content);
-    await searcher.searchProductCategories(category);
-    await searcher.batch(batch);
-    expect(send.mock.calls.map(([, init]) => init?.body)).toEqual([content, category, batch].map(x => JSON.stringify(x)));
+    const models = Object.values(modelNames);
+    for (const [facet, call] of [
+        ['ContentDataObjectFacet', () => searcher.searchContents(content)],
+        ['ProductCategoryDataObjectFacet', () => searcher.searchProductCategories(category)],
+        ['ContentDataObjectFacet', () => searcher.batch(batch)],
+    ] as const) {
+        const count = send.mock.calls.length;
+        if (models.includes(facet + 'Result')) {
+            await call();
+            expect(send).toHaveBeenCalledTimes(count + 1);
+        } else {
+            await expect(call()).rejects.toThrow(facet);
+            expect(send).toHaveBeenCalledTimes(count);
+        }
+    }
 
     const supported = new ProductSearchBuilder(settings).facets(f => f.addProductDataObjectFacet('key', 'Product')).build();
     await searcher.searchProducts(supported);
-    expect(send.mock.calls[3][1]?.headers).toMatchObject({ Accept: binary });
+    for (const [, init] of send.mock.calls) expect(init?.headers).toMatchObject({ Accept: binary });
 });
 
 test('honors explicit JSON responses and rejects corrupted binary responses without retries', async () => {

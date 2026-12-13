@@ -22,22 +22,36 @@ Each client keeps the format it selected at construction. The local option takes
 the default shared by clients using the same copy of the package. In a multi-tenant server, use
 the local option for tenant-specific settings. Resetting the shared default affects future clients.
 
-If a proxy only accepts JSON, set the format to `'json'`. The SDK falls back to JSON when the
-runtime lacks `TextEncoder` or when an operation expects a response body and `TextDecoder` is missing.
-For operations, properties or subtypes
-outside the generated binary contract, the SDK chooses JSON before sending the request.
-This includes searches and batches containing content or product-category data object facets,
-whose result types lack MessagePack tags in Relewise.Client 1.333.0.
-Compact GUIDs are sent in dashed form over MessagePack. Other GUID formats and date-time
-strings without an explicit time zone use JSON to preserve the server's parsing behavior.
-Use `Z` or an explicit offset such as `+02:00` to keep date-time filters on MessagePack.
-It never retries a failed request in another format. OAuth token requests and JSON problem details
-are independent of this setting.
+The SDK never switches a MessagePack request to JSON. An unsupported operation, field or subtype
+fails before dispatch. MessagePack requires `TextEncoder` and, for operations that read a response
+body, `TextDecoder`. Choose `'json'` explicitly if a proxy or runtime requires it. The SDK can still
+read a response labeled `application/json`. OAuth token requests and JSON problem details are
+independent of this setting.
+
+Relewise.Client 1.333.0 lacks MessagePack result tags for content and product-category data
+object facets. With these contracts, select JSON explicitly for searches or batches using either
+facet until the SDK is generated with both result tags.
+
+Deprecated properties remain supported. For example, `trackingNumber` fills a missing
+`orderNumber`. On requests where the old `channel` setter forwards to `user.channel`, the SDK
+honors it when it follows `user`, matching the API's JSON property order. Prefer `user.channel`
+for new code. Compact, braced and parenthesized GUIDs are sent in dashed form. These conversions
+leave ordinary strings and the caller's objects unchanged.
+
+MessagePack treats ISO timestamps without an offset as UTC in date-time fields such as `sinceUtc`.
+It preserves explicit offsets and accepts a period or comma before fractional seconds. Use `Z` or
+an explicit offset for consistent behavior with JSON. Calendar validation follows the JavaScript
+runtime. For example, February 29 in a non-leap year can roll over to March 1 or be rejected,
+depending on the browser. Ordinary string values are left unchanged.
+
+The MessagePack serializer rejects unparseable timestamps and missing or null `Boolean` and
+`Double` data values before sending the request.
 
 For browser builds, import the clients you use from `@relewise/client`. Bundlers can then remove
 unrelated MessagePack contracts. The standalone `dist/tracker.min.js` only includes tracking.
 Use the matching `@relewise/integrations` release to enable binary updates and user queries.
-Custom subclasses of `RelewiseClient` use JSON unless they provide a binary serializer.
+Custom subclasses of `RelewiseClient` without a binary serializer default to JSON and reject
+an explicit MessagePack setting.
 
 ## Debugging SDK requests
 
@@ -52,8 +66,7 @@ Relewise.debug.disable()         // Stop logging and clear the session setting
 
 To inspect requests made during startup, enable session mode and reload. Expand a console group
 to see the request object, decoded response or error, HTTP status, elapsed time, actual request
-format and request body size in bytes. A JSON fallback appears as JSON. Debugging leaves the
-wire format unchanged.
+format and request body size in bytes. Debugging leaves the wire format unchanged.
 
 Application code can use the same controls on the exported base class.
 

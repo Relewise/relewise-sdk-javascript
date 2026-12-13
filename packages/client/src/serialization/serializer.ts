@@ -1,6 +1,6 @@
-import { Registry, UnsupportedContract } from './schema';
+import { Registry, unsupported } from './schema';
 import { decode, encode } from './messagepack/codec';
-import { Writer, WriterWithDates } from './messagepack/writer';
+import { Writer, RequestWriter } from './messagepack/writer';
 
 export type SerializationFormat = 'json' | 'messagepack';
 
@@ -23,23 +23,22 @@ export const json: Serializer = {
 };
 
 // Tracking only writes requests. Keep the binary reader out of tracking-only builds.
-export function messagePackWriter({ contracts, operations }: Registry, RequestWriter = Writer): Serializer {
+export function messagePackWriter({ contracts, operations }: Registry, WriterType = Writer): Serializer {
     return {
         contentType: 'application/x-msgpack',
         serialize(operation, data) {
-            if (!Object.prototype.hasOwnProperty.call(operations, operation)) throw new UnsupportedContract(operation);
+            if (!Array.isArray(operations[operation])) unsupported(operation);
             const [request, response] = operations[operation];
-            if (typeof TextEncoder !== 'function' || (response && typeof TextDecoder !== 'function')) {
-                throw new UnsupportedContract(operation);
-            }
-            return encode(contracts, request, data, new RequestWriter());
+            if (typeof TextEncoder !== 'function') unsupported('missing TextEncoder');
+            if (response && typeof TextDecoder !== 'function') unsupported('missing TextDecoder');
+            return encode(contracts, request, data, new WriterType());
         },
-        async deserialize() { return undefined; },
+        deserialize() { return Promise.resolve(undefined); },
     };
 }
 
 export function messagePack(registry: Registry): Serializer {
-    const serializer = messagePackWriter(registry, WriterWithDates);
+    const serializer = messagePackWriter(registry, RequestWriter);
     serializer.deserialize = async function <T>(operation: string, response: Response) {
         const type = registry.operations[operation][1];
         if (!type || response.status === 204) return undefined;
@@ -50,15 +49,4 @@ export function messagePack(registry: Registry): Serializer {
         return bytes.length ? decode<T>(registry.contracts, type, bytes) : undefined;
     };
     return serializer;
-}
-
-export function prepareRequest(serializer: Serializer, operation: string, data: unknown) {
-    try {
-        return { serializer, body: serializer.serialize(operation, data) };
-    } catch (error) {
-        // An extended client may use operations or fields outside the pinned binary contract.
-        // Choose JSON before dispatch. Never replay a request after sending it.
-        if (!(error instanceof UnsupportedContract)) throw error;
-        return { serializer: json, body: json.serialize(operation, data) };
-    }
 }

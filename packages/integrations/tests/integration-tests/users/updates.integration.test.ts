@@ -7,6 +7,41 @@ const { npm_config_API_KEY: API_KEY, npm_config_DATASET_ID: DATASET_ID, npm_conf
 const dataAccessor = new DataAccessor(DATASET_ID!, API_KEY!, { serverUrl: SERVER_URL });
 const tracker = new Tracker(DATASET_ID!, API_KEY!, { serverUrl: SERVER_URL });
 
+test.each(['json', 'messagepack'] as const)('read a cart written with %s in both formats', async serialization => {
+    const user = UserFactory.byAuthenticatedId(randomUUID());
+    const options = { serverUrl: SERVER_URL, serialization };
+    const writer = new Tracker(DATASET_ID!, API_KEY!, options);
+    await writer.trackCart({
+        user,
+        subtotal: { currency: 'DKK', amount: 12.35 },
+        lineItems: [{ productId: '1', quantity: 1.23456789, lineTotal: 12.35 }],
+        data: {
+            Color: DataValueFactory.string(' Blå '),
+            color: DataValueFactory.string('blå'),
+            details: DataValueFactory.object({ available: DataValueFactory.boolean(false) }),
+        },
+    });
+
+    const query = new UserQueryBuilder().criteria(c => c.byAuthenticatedId(user.authenticatedId!)).build();
+    const read = async (serialization: 'json' | 'messagepack') => {
+        const options = { serverUrl: SERVER_URL, serialization };
+        const result = await new DataAccessor(DATASET_ID!, API_KEY!, options).queryUsers(query);
+        return result?.results?.[0][0];
+    };
+    const json = await read('json');
+    const binary = await read('messagepack');
+    expect(binary?.carts?.default).toMatchObject({
+        subtotal: { amount: 12.35, currency: { value: 'DKK' } },
+        lineItems: [{ quantity: 1.2345679 }],
+        data: {
+            Color: { value: ' Blå ' },
+            color: { value: 'blå' },
+            details: { value: { data: { available: { value: false } } } },
+        },
+    });
+    expect(binary).toStrictEqual(json);
+});
+
 test('Query Users when no user found', async() => {
     const randomId = randomUUID();
 

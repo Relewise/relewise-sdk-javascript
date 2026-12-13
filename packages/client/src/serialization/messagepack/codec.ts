@@ -1,8 +1,9 @@
-import { Contracts, EnumContract, Field, UnionContract, UnsupportedContract } from '../schema';
+import { Contracts, Field, unsupported } from '../schema';
 import { Reader } from './reader';
-import { Writer } from './writer';
+import { assembly, Writer } from './writer';
 
-// DataValueFormatter writes the tag and the payload consecutively, without an array header.
+// DataValueFormatter writes the tag and payload consecutively. Declaration order is the wire
+// tag, checked against every generated .NET enum value in messagepackContracts.unit.test.ts.
 const dataTypes: Record<string, string> = {
     String: 'string', Double: 'double', Boolean: 'bool', Multilingual: 'Multilingual',
     Money: 'Money', MultiCurrency: 'MultiCurrency', StringList: '[]string',
@@ -10,22 +11,26 @@ const dataTypes: Record<string, string> = {
     Object: 'DataObject', ObjectList: '[]DataObject',
 };
 
-function dataTags(contracts: Contracts) {
-    return (contracts.DataValueDataValueTypes as EnumContract).values;
-}
-
-const assembly = ', Relewise.Client';
+const dataNames = Object.keys(dataTypes);
 
 export function encode(contracts: Contracts, type: string, value: unknown, writer = new Writer()) {
     write(contracts, writer, type, value, 0);
     return writer.finish();
 }
 
-const unionTags = new WeakMap<UnionContract, Map<string, number>>();
 const fieldNames = new WeakMap<Field[], Set<string>>();
 
+// Custom formatters have fixed layouts. Reject extensions before they can be silently discarded.
+function checkFields(value: Record<string, unknown>, type: string, names: string[]) {
+    for (const key of Object.keys(value)) {
+        if (key !== '$type' && !names.includes(key) && value[key] !== undefined) {
+            unsupported(type + '.' + key);
+        }
+    }
+}
+
 function write(contracts: Contracts, writer: Writer, type: string, value: any, depth: number): void {
-    if (depth > 100) throw new Error('MessagePack nesting limit exceeded.');
+    if (depth > 100) unsupported('nesting depth');
     if (value == null) return writer.byte(0xc0);
     switch (type) {
         case 'string': return writer.string(value);
@@ -37,14 +42,25 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
         case 'decimal': return writer.string(String(value));
         case 'date': return writer.date(value);
         case 'Money':
+            checkFields(value, type, ['amount', 'currency']);
+            checkFields(value.currency, 'Currency', ['value']);
             writer.array(2);
             writer.string(String(value.amount));
             return writer.string(value.currency.value);
         case 'DataValue': {
-            const tag = dataTags(contracts)[value.type];
-            if (typeof tag !== 'number' || !dataTypes[value.type]) throw new UnsupportedContract('Unknown DataValue.');
+            checkFields(value, type, ['type', 'value', 'isCollection']);
+            const tag = dataNames.indexOf(value.type);
+            if (tag < 0) unsupported('DataValue.type');
+            const payload = dataTypes[value.type];
+            let data = value.value;
+            // DataValueFormatter reads these two scalars directly and cannot read nil.
+            if (data == null && (payload === 'bool' || payload === 'double')) unsupported(value.type + '.value');
+            if (payload.startsWith('[]') && data != null && !Array.isArray(data)) {
+                checkFields(data, value.type, ['$values']);
+                data = data.$values;
+            }
             writer.integer(tag);
-            return write(contracts, writer, dataTypes[value.type], value.value?.$values ?? value.value, depth + 1);
+            return write(contracts, writer, payload, data, depth + 1);
         }
     }
     if (type.startsWith('[]')) {
@@ -65,17 +81,21 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
     }
 
     const contract = contracts[type];
-    if (!contract) throw new UnsupportedContract(type);
+    if (!contract) unsupported(type);
     if (Array.isArray(contract)) {
-        // Preserve fields introduced by newer clients or deprecated JSON-only aliases.
         let names = fieldNames.get(contract);
         if (!names) {
             names = new Set(['$type']);
-            for (const field of contract) if (field) names.add(field[0]);
+            for (const field of contract) {
+                if (!field) continue;
+                names.add(field[0]);
+                if (field[3]) names.add(field[3]);
+            }
             fieldNames.set(contract, names);
         }
-        for (const key of Object.keys(value)) {
-            if (!names.has(key) && value[key] !== undefined) throw new UnsupportedContract(type + '.' + key);
+        const keys = Object.keys(value);
+        for (const key of keys) {
+            if (!names.has(key) && value[key] !== undefined) unsupported(key);
         }
         writer.array(contract.length);
         for (const field of contract) {
@@ -83,23 +103,20 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
                 writer.byte(0xc0);
                 continue;
             }
-            const [name, fieldType, defaultValue] = field;
-            write(contracts, writer, fieldType, value[name] ?? defaultValue, depth + 1);
+            const [name, fieldType, defaultValue, alias] = field;
+            let item = value[name];
+            if (alias === 'trackingNumber' && item == null) item = value.trackingNumber;
+            // Newtonsoft ignores nulls and the old Channel setter only sees an already populated User.
+            if (alias === 'channel' && item && value.channel != null && keys.indexOf('user') < keys.indexOf('channel')) {
+                item = Object.assign({}, item, { channel: value.channel });
+            }
+            write(contracts, writer, fieldType, item ?? defaultValue, depth + 1);
         }
     } else if ('union' in contract) {
-        let tags = unionTags.get(contract);
-        if (!tags) {
-            tags = new Map(Object.entries(contract.union).map(([key, [, name]]) => [name + assembly, Number(key)]));
-            unionTags.set(contract, tags);
-        }
-        const tag = tags.get(value.$type);
-        if (tag === undefined) throw new UnsupportedContract(type);
-        writer.array(2);
-        writer.integer(tag);
-        write(contracts, writer, contract.union[tag][0], value, depth + 1);
+        write(contracts, writer, writer.union(contract, value.$type), value, depth + 1);
     } else {
         const tag = typeof value === 'number' ? value : contract.values[value];
-        if (typeof tag !== 'number') throw new UnsupportedContract(type);
+        if (typeof tag !== 'number') unsupported('enum ' + value);
         writer.integer(tag);
     }
 }
@@ -195,9 +212,8 @@ function read(contracts: Contracts, reader: Reader, type: string, depth: number)
 
 function readDataValue(contracts: Contracts, reader: Reader, depth: number) {
     const tag = reader.number();
-    const tags = dataTags(contracts);
-    const type = Object.keys(tags).find(name => tags[name] === tag);
-    if (!type || !dataTypes[type]) throw new Error('Unsupported DataValue tag ' + tag);
+    const type = dataNames[tag];
+    if (!type) throw new Error('Unsupported DataValue tag ' + tag);
     const payload = dataTypes[type];
     const list = payload.startsWith('[]');
     const result = { type, isCollection: list || type === 'MultilingualCollection' };

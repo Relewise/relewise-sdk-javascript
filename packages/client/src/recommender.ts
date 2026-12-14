@@ -1,4 +1,4 @@
-import { recommendationSerializer } from '@relewise/serialization';
+import { recommendationSerializer } from './serialization';
 import { RelewiseClient, RelewiseClientOptions, RelewiseOAuthClientOptions, RelewiseRequestOptions } from './relewise.client';
 import { OAuthClientCredentials } from './oauthTokenProvider';
 import {

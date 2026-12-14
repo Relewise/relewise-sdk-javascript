@@ -1,3 +1,4 @@
+import type { Channel } from '../../models/data-contracts';
 import { Contracts, Field, unsupported } from '../schema';
 import { Reader } from './reader';
 import { assembly, discriminatorPrefix, Writer } from './writer';
@@ -33,6 +34,19 @@ function checkFields(value: Record<string, unknown>, type: string, names: string
             unsupported(type + '.' + key);
         }
     }
+}
+
+// Newtonsoft populates the existing channel recursively, ignoring nulls at every level.
+// Copy the overlapping nodes so a shared User keeps its original attribution.
+function mergeChannel(current: Channel | null | undefined, incoming: Channel, depth: number): Channel {
+    if (!current) return incoming;
+    if (depth > 100) unsupported('nesting depth');
+    return {
+        ...current, ...incoming,
+        name: incoming.name ?? current.name,
+        subChannel: incoming.subChannel == null ? current.subChannel
+            : mergeChannel(current.subChannel, incoming.subChannel, depth + 1),
+    };
 }
 
 function write(contracts: Contracts, writer: Writer, type: string, value: any, depth: number): void {
@@ -136,7 +150,7 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
             if (alias === 'trackingNumber' && item == null) item = value.trackingNumber;
             // Newtonsoft ignores nulls and the old Channel setter only sees an already populated User.
             if (alias === 'channel' && item && value.channel != null && keys.indexOf('user') < keys.indexOf('channel')) {
-                item = Object.assign({}, item, { channel: value.channel });
+                item = { ...item, channel: mergeChannel(item.channel, value.channel, depth + 2) };
             }
             write(contracts, writer, fieldType, item ?? defaultValue, depth + 1);
         }

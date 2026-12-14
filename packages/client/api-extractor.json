@@ -1,7 +1,6 @@
 {
   "projectFolder": ".",
   "mainEntryPointFilePath": "<projectFolder>/build/index.d.ts",
-  "bundledPackages": ["@relewise/serialization"],
   "compiler": {
     "tsconfigFilePath": "<projectFolder>/tsconfig.json",
     "overrideTsconfig": {

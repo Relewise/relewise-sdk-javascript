@@ -13,7 +13,7 @@ export function handleClasses(sourceFile: SourceFile): Entry[] {
         classes.push(...handleMethods(cls));
         classes.push(...handleConstructors(cls));
 
-        const properties = handleProperties(cls.getProperties());
+        const properties = handleProperties([...cls.getProperties(), ...cls.getGetAccessors()]);
 
         const ex = cls.getExtends()?.getText();
 

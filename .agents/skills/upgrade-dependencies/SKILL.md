@@ -78,7 +78,7 @@ Preserve existing version-range declarations when upgrading dependencies.
 Skip these direct npm packages during routine dependency upgrades unless the user explicitly asks to upgrade them:
 
 - `swagger-typescript-api`: keep the current declaration unchanged because major upgrades can rewrite generated SDK models and require script/template migration outside a routine dependency refresh.
-- `@relewise/serialization`: this is the shared sibling package. Upgrade its own tooling in `packages/serialization`. Preserve its exact SDK pins and both local lockfile links. Never install the registry's latest serializer during a routine upgrade.
+- `@relewise/client` in integrations is both a peer and the local `file:../client` development dependency. Keep the link and peer range intact.
 - `typescript` in `packages/client/tests/compatibility`: keep the older consumer compiler pinned so CI still tests two TypeScript versions.
 
 Record fixed-skip packages in the PR summary and final output.
@@ -123,13 +123,13 @@ foreach ($manifestPath in $manifestPaths) {
             $spec = $packageJson.dependencies.$pkg
             if (!$spec) { $spec = $packageJson.devDependencies.$pkg }
             $consumerCompiler = $pkg -eq 'typescript' -and (Split-Path -Leaf $packageDir) -eq 'compatibility'
-            if ($consumerCompiler -or $pkg -in @('swagger-typescript-api', '@relewise/serialization') -or $spec -match '^[<>]=?') {
+            if ($consumerCompiler -or $pkg -eq 'swagger-typescript-api' -or $spec -match '^(file:|[<>])') {
                 Write-Host "Keeping $pkg $spec in $packageDir"
                 continue
             }
             Write-Host "Updating npm package $pkg in $packageDir"
             $options = @()
-            if ((Split-Path -Leaf $packageDir) -in @('serialization', 'compatibility')) { $options += '--save-exact' }
+            if ((Split-Path -Leaf $packageDir) -eq 'compatibility') { $options += '--save-exact' }
             npm install "$pkg@latest" @options
             if ($LASTEXITCODE -ne 0) {
                 throw "Failed to update npm package $pkg in $packageDir."
@@ -181,12 +181,7 @@ git restore .\packages\client\src\models\data-contracts.ts
 ## Validation (Required)
 Run validation per touched package and treat failures as blocking unless the user explicitly accepts known failures.
 
-Before either SDK, build and test `packages/serialization`. For serializer or bundler changes, validate both SDKs and the packed consumer matrix using the [checkout instructions](../../../packages/client/dev.guide.md#building-from-a-checkout). Check the serializer's emitted JavaScript even for tooling upgrades. Changed output requires a new serializer release and matching SDK pins before publishing.
-```powershell
-npm --prefix ./packages/serialization ci
-npm --prefix ./packages/serialization run build
-npm --prefix ./packages/serialization test
-```
+Build the client and declarations before integrations. For serializer or bundler changes, validate both SDKs and run the [packed consumer checks](../../../packages/client/dev.guide.md#building-from-a-checkout). Refresh the integrations lockfile after client metadata changes and verify the sibling link remains intact.
 
 For `packages/client`:
 ```powershell
@@ -194,12 +189,16 @@ For `packages/client`:
 npm --prefix .\packages\client run gen-api
 # Then standard validation:
 npm --prefix .\packages\client run build
+npm --prefix .\packages\client run build:types
+node --test ./packages/client/tests/serialization.test.mjs
 npm --prefix .\packages\client test
 ```
 
 For `packages/integrations`:
 ```powershell
 npm --prefix .\packages\integrations run build
+npm --prefix .\packages\integrations run build:types
+node ./packages/integrations/tests/shared-client.cjs
 npm --prefix .\packages\integrations test
 ```
 
@@ -237,7 +236,7 @@ __TRELLO_CARD_URL__
 - <skipped fixed-skip/ranged dependencies kept unchanged, plus recommended minimum-version bumps (if any)>
 
 ## Validation
-- `packages/serialization`: <build/test result and SDK compatibility checks>
+- Client serialization and packed SDK compatibility checks: <results>
 - `packages/client`: <build/test result or not touched>
 - `packages/integrations`: <build/test result or not touched>
 - `packages/code-analyzer`: <lint result or not touched>

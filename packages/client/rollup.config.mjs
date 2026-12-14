@@ -22,19 +22,25 @@ export default [
         ],
     },
 
-    // npm consumers share one codec and one set of contracts with @relewise/integrations.
+    // Both npm entries import the same codec chunk. Keep the legacy CDN files above standalone.
     {
-        input: 'src/index.ts',
-        external: ['@relewise/serialization'],
+        input: { client: 'src/index.ts', serialization: 'src/serialization/integration.ts' },
         output: [
-            { file: pkg.main, format: 'cjs', sourcemap: true },
             {
-                file: pkg.module, format: 'es', sourcemap: true,
+                dir: 'dist/cjs', format: 'cjs', sourcemap: true,
+                entryFileNames: entry => entry.name === 'client' ? 'relewise-client.js' : '[name].js',
+                chunkFileNames: 'codec.js',
+            },
+            {
+                dir: 'dist/esm', format: 'es', sourcemap: true,
+                entryFileNames: entry => entry.name === 'client' ? 'shared.js' : '[name].js',
+                chunkFileNames: 'codec.js',
                 // Legacy browser default imports expect the UMD namespace. Keep it separate
                 // so named imports can still discard unused clients and their contracts.
                 plugins: [{
                     name: 'browser-entry',
                     generateBundle() {
+                        this.emitFile({ type: 'asset', fileName: 'package.json', source: '{"type":"module"}\n' });
                         this.emitFile({
                             type: 'asset',
                             fileName: 'browser.js',

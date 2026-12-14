@@ -9,12 +9,15 @@ const { rollup } = require('rollup');
 const { nodeResolve } = require('@rollup/plugin-node-resolve');
 const commonjs = require('@rollup/plugin-commonjs');
 
-async function bundleWebpack(entry, dir, moduleFirst) {
+async function bundleWebpack(entry, dir, moduleFirst, legacy = false) {
     const compiler = webpack({
         mode: 'production', target: 'web', entry, context: dir,
         output: { path: dir, filename: 'app.js' },
         module: { strictExportPresence: true },
-        resolve: moduleFirst ? { mainFields: ['module', 'main'] } : {},
+        resolve: {
+            ...(moduleFirst && { mainFields: ['module', 'main'] }),
+            ...(legacy && { exportsFields: [] }),
+        },
         performance: false,
     });
     const stats = await new Promise((resolve, reject) => {
@@ -44,15 +47,17 @@ async function bundleEsbuild(entry, dir, moduleFirst, platform = 'browser') {
     });
     assert.deepEqual(result.warnings, []);
     const inputs = Object.keys(result.metafile.inputs);
-    assert.equal(inputs.filter(file => file.includes('@relewise/serialization/dist/')).length, 1,
+    assert.equal(inputs.filter(file => /@relewise\/client\/dist\/(esm|cjs)\/codec\.js$/.test(file)).length, 1,
         `Expected a single serializer module in the ${platform} bundle`);
     return result.outputFiles[0].text;
 }
 
-async function check(dir, source, expected, { moduleFirst = false, excluded, baselineBytes } = {}) {
+async function check(dir, source, expected, { moduleFirst = false, excluded, baselineBytes, legacy = false } = {}) {
     const entry = join(dir, 'entry.js');
     writeFileSync(entry, source);
-    for (const bundle of [bundleWebpack, bundleRollup, bundleEsbuild]) {
+    const bundlers = [bundleWebpack, bundleRollup, bundleEsbuild];
+    if (legacy) bundlers.push(bundleLegacy);
+    for (const bundle of bundlers) {
         const code = await bundle(entry, dir, moduleFirst);
         const context = { TextEncoder, TextDecoder, URL, Response };
         context.window = context.self = context;
@@ -63,6 +68,11 @@ async function check(dir, source, expected, { moduleFirst = false, excluded, bas
             checkBundleSize('esbuild consumer', code, baselineBytes);
         }
     }
+}
+
+// Exercise physical package paths even when modern Webpack would prefer the exports map.
+function bundleLegacy(entry, dir, moduleFirst) {
+    return bundleWebpack(entry, dir, moduleFirst, true);
 }
 
 exports.checkBrowser = async dir => {
@@ -94,13 +104,13 @@ exports.checkBrowser = async dir => {
     }
 };
 
-exports.checkPeer = async (dir, format, moduleFirst) => {
+exports.checkPeer = async (dir, moduleFirst) => {
     await check(dir, `
         import { RelewiseClient } from '@relewise/client';
         import { Integrator } from '@relewise/integrations';
         const client = new Integrator('dataset', 'key');
         globalThis.result = client instanceof RelewiseClient;
-    `, true, { moduleFirst, excluded: /ProductSearchRequest/, baselineBytes: moduleFirst ? 12927 : 12959 });
+    `, true, { moduleFirst, excluded: /ProductSearchRequest/, baselineBytes: 12959 });
     await check(dir, `
         import { RelewiseClient } from '@relewise/client';
         import { DataAccessor } from '@relewise/integrations';
@@ -115,5 +125,5 @@ exports.checkPeer = async (dir, format, moduleFirst) => {
             await new DataAccessor('dataset', 'key').queryUsers({ criteria: [] });
             return formats.join(',');
         })();
-    `, format + ',application/json', { moduleFirst });
+    `, 'application/x-msgpack,application/json', { moduleFirst, legacy: true });
 };

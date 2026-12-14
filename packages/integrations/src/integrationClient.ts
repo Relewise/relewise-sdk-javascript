@@ -1,7 +1,7 @@
 import { RelewiseClient } from '@relewise/client';
-import { integrationSerializer } from '@relewise/serialization';
+import { integrationSerializer } from '@relewise/client/serialization';
 
-// The peer owns configuration and transport. Older 2.x clients ignore the hook and keep sending JSON.
-export const IntegrationClient: typeof RelewiseClient = class extends RelewiseClient {
-    protected readonly messagePackSerializer = integrationSerializer;
-};
+// The client peer owns the transport and codec, including the integration contracts.
+export abstract class IntegrationClient extends RelewiseClient {
+    protected readonly messagePackSerializer: RelewiseClient['messagePackSerializer'] = integrationSerializer;
+}

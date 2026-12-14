@@ -2,8 +2,6 @@ import { Registry, unsupported } from './schema';
 import { decode, encode } from './messagepack/codec';
 import { Writer, RequestWriter } from './messagepack/writer';
 
-export type SerializationFormat = 'json' | 'messagepack';
-
 export interface Serializer {
     readonly contentType: string;
     serialize(operation: string, data: unknown): NonNullable<RequestInit['body']>;
@@ -18,6 +16,17 @@ export const json: Serializer = {
     },
 };
 
+// A proxy may return a payload even for a successful void operation. Release the fetch
+// connection without trying to decode the body or failing an already accepted write.
+async function discardResponse(_: string, response: Response): Promise<undefined> {
+    try {
+        if (response.body?.cancel) await response.body.cancel();
+        else if (response.body) await response.arrayBuffer();
+    } catch {
+        // The stream may have already closed.
+    }
+}
+
 // Tracking only writes requests. Keep the binary reader out of tracking-only builds.
 export function messagePackWriter({ contracts, operations }: Registry, WriterType = Writer): Serializer {
     return {
@@ -30,7 +39,7 @@ export function messagePackWriter({ contracts, operations }: Registry, WriterTyp
             if (response && typeof TextDecoder !== 'function') unsupported('missing TextDecoder');
             return encode(contracts, request, data, new WriterType());
         },
-        deserialize() { return Promise.resolve(undefined); },
+        deserialize: discardResponse,
     };
 }
 
@@ -38,7 +47,7 @@ export function messagePack(registry: Registry): Serializer {
     const serializer = messagePackWriter(registry, RequestWriter);
     serializer.deserialize = function <T>(operation: string, response: Response) {
         const type = registry.operations[operation][1];
-        if (!type || response.status === 204) return Promise.resolve(undefined);
+        if (!type || response.status === 204) return discardResponse(operation, response);
         if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === json.contentType) {
             return json.deserialize<T>(operation, response);
         }

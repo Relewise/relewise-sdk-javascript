@@ -1,38 +1,43 @@
 ## Building from a checkout
 
-Before building either SDK, build the shared runtime from `packages/serialization`.
+Build `packages/client` first. It owns the codec and generated contracts for both SDKs.
+The main entry and `@relewise/client/serialization` share a codec chunk in each module format.
+Only the integrations package needs the second entry. Keep the standalone browser scripts self-contained.
+The small `serialization/package.json` forwards older resolvers that ignore `exports` to the same
+CommonJS and ES module files. Include it when testing a packed client.
+
+Run these commands from `packages/client`.
 
 ```sh
 npm ci
 npm run build
+npm run build:types
 npm test
+node --test tests/serialization.test.mjs
+node tests/browser-bundles.cjs
 ```
 
-Run `npm ci`, `npm run build`, `node tests/browser-bundles.cjs`, `npm run build:types` and `npm test`
-from `packages/client`. To test integrations with that same client, run these from `packages/integrations`.
+From `packages/integrations`, use the sibling client linked by the development dependency.
 
 ```sh
 npm ci
-npm install --no-save --ignore-scripts ../client
 npm run build
 node tests/shared-client.cjs
 npm run build:types
 npm test
 ```
 
-The SDK lockfiles link to the sibling serialization directory for development. Their published
-manifests pin the same exact npm version so consumers can share one copy. Keep the two pins
-and the serializer version in sync when updating the lockfiles.
-
-After building all three packages, run `npm ci` and `npm test` from `packages/client/tests/compatibility`.
-These tests install local tarballs and exercise independent upgrades against released SDKs.
+From `packages/client/tests/compatibility`, run `npm ci` and `npm test`. These tests install the
+two packed SDKs in independent projects. They exercise strict peer resolution, published exports,
+TypeScript consumers, browser and server bundles, and verify that the codec is included once.
 
 ## Usage
 
 The following tasks are available for `npm run`:
 
 - `dev`: Run Rollup in watch mode to detect changes to files during development
-- `gen-api`: Generate all project specific Typescript interfaces from the swagger.json definitions file (should be run before build:types)
+- `gen-api`: Refresh TypeScript models from live Swagger during an intentional API update.
+  CI tests the checked-in models and releases build from those same files in the release tag.
 - `gen-messagepack`: Generate the binary contracts and cross-language test fixtures using the .NET 11 SDK.
 - `build`: Run Rollup to build a production release distributable
 - `build:types`: Run Microsoft API Extractor to rollup a types declaration (`d.ts`) file 
@@ -43,57 +48,46 @@ The following tasks are available for `npm run`:
 
 Run `npm run gen-messagepack` from `packages/client` after updating the pinned Relewise.Client
 version in `tools/MessagePackGenerator/MessagePackGenerator.csproj` or adding SDK operations.
-Commit `../serialization/src/generated/contracts.ts` and `tests/unit-tests/messagepack.fixtures.json`. The generator
+Commit `src/serialization/generated/` and `tests/unit-tests/messagepack.fixtures.json`. The generator
 follows the request and response types used by both packages. It separates tracking contracts
 so the standalone tracker can omit the other models and the response decoder.
 
 Swagger remains the source of the public TypeScript models. Run `npm run gen-api` and `npm test`
 to check property coverage. If a custom .NET formatter changes, update the matching code in
-`../serialization/src/messagepack` and extend the .NET fixtures before publishing.
-Rebuild the serializer after regenerating contracts or changing the codec.
+`src/serialization/messagepack` and extend the .NET fixtures before publishing.
+Rebuild the client after regenerating contracts or changing the codec.
+
+### Adding response fields
+
+Older readers can skip an appended field if it occupies one complete MessagePack value.
+The current .NET `DataValueFormatter` writes two consecutive values, a tag and its payload.
+This also affects new fields containing dictionaries or objects with populated `DataValue`
+entries. Without a schema, a tag looks like an ordinary integer and a reader can lose its
+place in the response. See the `futureMap` and `futureData` fixtures.
+
+For new fields like this, coordinate a versioned API contract or wrap the new field in a
+single skippable value such as a binary envelope. Keep existing wire layouts unchanged.
+Regenerate both SDK contracts and verify the response with an older client before rollout.
 
 ## Release order
 
-### Prepare the release
-
 1. Complete PR review, confirm the required API contracts are deployed, and regenerate and test
-   the binary contracts. Agree on each package version before tagging. Update its manifest and
-   lockfile. A new client major also needs a compatible integrations peer range and clean install
-   tests with the oldest supported client and the new client. For a prerelease, verify the peer
-   range explicitly accepts the prerelease version. Published integrations 1.2.0 requires
-   client 2.x, so customers moving to a new major must upgrade integrations first or at the same time.
-2. When the runtime, generated contracts or emitted serializer files change, choose an unused
-   serializer version. Update the exact dependency in both SDKs and the corresponding lockfiles.
-   Keep the sibling links for development. Different versions can bundle two copies.
+   the binary contracts. Agree on both SDK versions and the integrations client peer range.
+   The `-dev.0` versions are local placeholders and cannot be published by this workflow.
+   A prerelease must be explicitly allowed by the peer range. Published clients through 2.30.0
+   lack the serialization entry point. A new integrations release needs a matching client.
+2. Update the manifests and both lockfiles. Keep `file:../client` for local development.
+   The published peer range must start at the first client that provides all required contracts.
+   Refresh the integrations lockfile after a client version change with
+   `npm --prefix packages/integrations install --package-lock-only --ignore-scripts` from the repository root.
 3. Run the [checkout checks](#building-from-a-checkout) and inspect `npm pack --dry-run` in each
-   package. Include migration notes for proxies or consumers that require explicit JSON.
-
-### First serializer publication only
-
-An authorized npm maintainer must [create the package](https://docs.npmjs.com/cli/commands/npm-trust/)
-before configuring its trusted publisher. After approval, use a disposable copy of the reviewed
-`packages/serialization` directory. Choose an unused beta version there, such as `1.0.0-beta.1`,
-with `npm version 1.0.0-beta.1 --no-git-tag-version --ignore-scripts`. Build and test as above.
-Confirm the package name and prerelease version with `npm pack --dry-run`. From that copy only,
-publish with `npm publish --access public --tag beta`. This is a public npm release.
-
-In the package's [trusted publishing settings](https://docs.npmjs.com/trusted-publishers/), select
-GitHub Actions, organization `Relewise`, repository `relewise-sdk-javascript`, workflow `publish.yml`,
-no environment, and allow direct `npm publish`. Configure this when ready for the first successful
-workflow publish within two days. The manual beta already exists on npm, so skip a GitHub Release
-for it. Use a fresh version for the automated publication.
-
-### GitHub Releases
-
-Publish a separate GitHub Release for each changed package from the reviewed commit.
-Several tags may point at that commit. Use the previous tag of the **same package** for release
-notes. The repository has one Latest badge, so reserve it for the stable client release.
-
-1. Publish `serialization@<version>` first when it changed. Wait for the workflow to succeed and
-   verify `npm view @relewise/serialization@<version> version` before publishing either SDK.
-2. Publish `integrations@<version>` before `client@<version>` when integrations adds support for a
-   new client major. Otherwise either SDK can follow the serializer. Verify each workflow separately.
-3. Smoke-test a clean install of the published SDKs and check `npm ls @relewise/serialization` for one copy.
+   package. Include migration notes for JSON-only proxies and coordinated upgrades.
+4. Publish `client@<version>` first. Verify the npm version and the `@relewise/client/serialization`
+   import before publishing `integrations@<version>`. The integrations workflow builds against
+   the published client matching the checkout. The serialization entry ships inside the client.
+5. Use separate GitHub Releases. Both tags can point at the reviewed commit. Generate notes
+   against each package's previous tag and reserve the repository's Latest badge for the stable
+   client. Smoke-test both packages together and check `npm ls @relewise/client` for one copy.
 
 Publishing a GitHub Release triggers [npm publication](../../.github/workflows/publish.yml).
 Saving a draft or pushing a tag alone does not. Each tag must match the package manifest.
@@ -154,7 +148,7 @@ The integrations package uses separate fixed IDs so its administrative actions c
 
 ## Automated API contract updates
 
-Run **Generate API Version** in GitHub Actions with a `trello-card-url`. The workflow checks out `main`, runs the client's `gen-api` script against `https://api.relewise.com/public/swagger.json`, and opens a PR only when generated models change. It increments the client minor version (for example, `2.29.0` to `2.30.0`) in both package files, builds the SDK and declarations, and runs unit tests before pushing. The Trello link is the first line of the PR description; reviewers match the Java SDK workflow. Merging the PR does not publish a release.
+Run **Generate API Version** in GitHub Actions with a `trello-card-url`. The workflow checks out `main`, runs the client's `gen-api` script against `https://api.relewise.com/public/swagger.json`, and opens a PR only when generated models change. It increments the client minor version, refreshes both lockfiles, builds the SDK and declarations, and runs unit tests before pushing. The Trello link is the first line of the PR description; reviewers match the Java SDK workflow. Merging the PR does not publish a release.
 
 Unlike the Java generator's exact NuGet package input, this workflow uses the currently published Swagger contracts. It cannot select a historical API version.
 

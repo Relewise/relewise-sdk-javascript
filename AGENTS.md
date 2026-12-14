@@ -8,7 +8,7 @@ The repository is a multi-package TypeScript SDK. Follow this guide to keep chan
 ## Repository Map
 - `packages/client`: `@relewise/client` public SDK (search/recommendation/tracking clients, builders, models, factories).
 - `packages/integrations`: `@relewise/integrations` package for entity update/integration flows.
-- `packages/serialization`: shared JSON and MessagePack runtime and generated binary contracts for both SDKs.
+- `packages/client/src/serialization`: shared JSON and MessagePack runtime and generated binary contracts for both SDKs.
 - `packages/code-analyzer`: internal TypeScript analyzer used for MCP ingestion payload generation.
 - `.github/workflows`: CI, publishing, dependabot auto-merge, and MCP ingestion workflows.
 - `.github/dependabot.yml`: monthly grouped GitHub Actions updates.
@@ -36,21 +36,13 @@ The repository is a multi-package TypeScript SDK. Follow this guide to keep chan
 
 ## Runbook
 
-### `packages/serialization` (before either SDK)
-Run from the repository root. Rebuild after regenerating MessagePack contracts.
-
-```powershell
-npm --prefix ./packages/serialization ci
-npm --prefix ./packages/serialization run build
-npm --prefix ./packages/serialization test
-```
-
-### `packages/client`
+### `packages/client` (build before integrations)
 ```powershell
 cd packages/client
 npm ci
 npm run gen-api
 npm run build
+node --test tests/serialization.test.mjs
 node tests/browser-bundles.cjs
 npm run build:types
 npm test
@@ -62,8 +54,7 @@ npm run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://api
 ```powershell
 cd packages/integrations
 npm ci
-# When validating the matching SDKs, build client first and use it in place of the released peer.
-npm install --no-save --ignore-scripts ../client
+# The local development dependency links to the client built above.
 npm run build
 node tests/shared-client.cjs
 npm run build:types
@@ -76,8 +67,8 @@ npm run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://api
 ```powershell
 cd packages/code-analyzer
 npm ci
-npm run codeAnalyzer -- '..\client\tsconfig.json' '@relewise/client'
-npm run codeAnalyzer -- '..\integrations\tsconfig.json' '@relewise/integrations'
+npm run codeAnalyzer -- '../client/tsconfig.json' '@relewise/client'
+npm run codeAnalyzer -- '../integrations/tsconfig.json' '@relewise/integrations'
 ```
 
 ## Validation Policy (CI-Aligned, Pragmatic)
@@ -111,7 +102,6 @@ Core expectations from the skill:
 10. Put the Trello card URL on the first line of the PR description.
 
 Notes:
-- Dependabot already opens monthly grouped updates for `packages/client` and `packages/integrations`.
 - Minor/patch Dependabot PRs may auto-merge via workflow. Manual chore upgrades should coexist without breaking that flow.
 
 ## SDK Update Guidance
@@ -135,5 +125,5 @@ Each PR should include:
 - `packages/client/src/models/data-contracts.ts` is generated; avoid manual drift.
 - `swagger-typescript-api` major changes can break `npm run gen-api`; dependency upgrades touching client codegen tooling must run `npm --prefix .\packages\client run gen-api` before first push.
 - PowerShell-generated PR body files can corrupt Markdown symbols if encoding/escaping is mishandled; write with `Set-Content -Encoding utf8` and avoid expandable here-strings for Markdown-heavy content.
-- All three packages have separate lockfiles. Both SDKs must pin the same exact serializer version and retain their sibling lockfile links. See the [release guide](packages/client/dev.guide.md#release-order) before changing versions or preparing a GitHub Release.
+- Both SDKs keep separate lockfiles. Integrations uses the client peer for `@relewise/client/serialization`. Preserve its `file:../client` development link and refresh the integrations lockfile when client metadata changes. See the [release guide](packages/client/dev.guide.md#release-order) before changing versions or preparing a GitHub Release.
 - Some `client` integration tests depend on data prepared by `integrations` integration tests.

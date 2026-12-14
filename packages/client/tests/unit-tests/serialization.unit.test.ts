@@ -1,11 +1,12 @@
+import { integrations } from '../../src/serialization/generated/integrations';
 import {
     ContentSearchBuilder, DataValueFactory, PopularProductsBuilder, ProblemDetailsError,
     ProductCategorySearchBuilder, ProductSearchBuilder, Recommender,
     RelewiseClient, SearchCollectionBuilder, Searcher, SerializationFormat, Tracker, UserFactory,
 } from '../../src';
-import { decode, encode } from '../../../serialization/src/messagepack/codec';
-import { RequestWriter } from '../../../serialization/src/messagepack/writer';
-import { search, tracking, recommendations, integrations, modelNames } from '../../../serialization/src/generated/contracts';
+import { decode, encode } from '../../src/serialization/messagepack/codec';
+import { RequestWriter } from '../../src/serialization/messagepack/writer';
+import { search, tracking, recommendations, modelNames } from '../../src/serialization/generated/contracts';
 
 const fixtures = require('./messagepack.fixtures.json');
 const settings = { language: 'en', currency: 'DKK', displayedAtLocation: 'test', user: UserFactory.anonymous() };
@@ -174,6 +175,24 @@ test('preserves order channel attribution and the last subChannel setter in .NET
     expect(bytes({ user: {}, subChannel: 'Store', channel })).toEqual(bytes({ user: {}, channel }));
     expect(bytes({ user: {}, channel, subChannel: 'Store' })).not.toEqual(bytes({ user: {}, channel }));
     expect(user.channel.name).toBe('Current');
+});
+
+test.each([
+    ['ProductSearchRequest', search],
+    ['Cart', tracking],
+    ['PersonalBrandRecommendationRequest', recommendations],
+] as const)('merges legacy %s channel updates recursively like .NET JSON', (model, registry) => {
+    const type = Object.keys(modelNames).find(id => modelNames[id] === model)!;
+    const tail = Object.freeze({ name: 'Tail' });
+    const existing = Object.freeze({ name: 'Existing', subChannel: tail });
+    const user = Object.freeze({ channel: Object.freeze({ name: 'Current', subChannel: existing }) });
+    const bytes = (data: unknown) => encode(registry.contracts, type, data, new RequestWriter());
+    const expected = bytes({ user: { channel: { name: 'Web', subChannel: existing } } });
+    expect(bytes({ user, channel: { name: 'Web' } })).toEqual(expected);
+    expect(bytes({ user, channel: { name: 'Web', subChannel: null } })).toEqual(expected);
+    expect(bytes({ user, channel: { name: 'Web', subChannel: { name: 'Store' } } }))
+        .toEqual(bytes({ user: { channel: { name: 'Web', subChannel: { name: 'Store', subChannel: tail } } } }));
+    expect(bytes({ channel: { name: 'Web' }, user })).toEqual(bytes({ user }));
 });
 
 test('honors the legacy Channel setter in .NET property order without changing a shared user', async () => {
@@ -508,6 +527,18 @@ test('handles large and signed values, arbitrary dictionary keys, and appended s
     expect(decode(contracts, '{}string', encode(contracts, '{}string', data))).toStrictEqual(data);
     expect(decode(contracts, language, new Uint8Array([0x92, 0xa2, 101, 110, 0x91, 0x80]))).toEqual({ value: 'en' });
     expect(() => decode(contracts, language, new Uint8Array([0x90, 0xc0]))).toThrow('trailing');
+});
+
+test('skips appended .NET dictionaries only when each entry occupies a single MessagePack value', () => {
+    const language = Object.keys(modelNames).find(id => modelNames[id] === 'Language')!;
+    const map = Buffer.from(fixtures.futureMap, 'base64');
+    const data = Buffer.from(fixtures.futureData, 'base64');
+    expect(decode(search.contracts, language, map)).toEqual({ value: 'en' });
+    // DataValueFormatter writes the tag and payload without an enclosing array. A generic
+    // reader sees a complete integer map followed by an unrelated string. Never guess.
+    expect(() => decode(search.contracts, language, data)).toThrow('trailing');
+    expect(decode({ extended: [['value', 'string'], ['data', '{}DataValue']] }, 'extended', data))
+        .toEqual({ value: 'en', data: { key: { type: 'String', isCollection: false, value: 'value' } } });
 });
 
 test('keeps short ASCII, multibyte and invalid strings compatible with the .NET wire format', () => {

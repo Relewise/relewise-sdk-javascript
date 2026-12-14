@@ -9,7 +9,7 @@ export default [
     {
         input: 'src/index.ts',
         // Share both the client's configuration and the codec with the application.
-        external: ['@relewise/client', '@relewise/serialization'],
+        external: ['@relewise/client', '@relewise/client/serialization'],
         output: [
             { file: pkg.main, format: 'cjs', sourcemap: true },
             { file: pkg.module, format: 'es', sourcemap: true },

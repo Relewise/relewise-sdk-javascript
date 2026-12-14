@@ -1,4 +1,4 @@
-// Run npm ci && npm test here after building all three packages and their declarations.
+// Run npm ci && npm test here after building both packages and their declarations.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
@@ -9,7 +9,6 @@ const { runInNewContext } = require('node:vm');
 const { checkBrowser, checkPeer } = require('./bundlers.cjs');
 
 const client = resolve(__dirname, '../..');
-const serialization = resolve(client, '../serialization');
 const temp = mkdtempSync(join(tmpdir(), 'relewise-consumers-'));
 const json = 'application/json';
 const binary = 'application/x-msgpack';
@@ -23,13 +22,12 @@ function pack(dir) {
     return join(temp, npm(dir, 'pack', '--pack-destination', temp));
 }
 
-function install(name, serializer, clientSpec, integrationsSpec, clientFormat, integrationFormat, shared = 'shared') {
+function install(name, clientSpec, integrationsSpec, clientFormat, integrationFormat, shared = 'shared') {
     console.log('Testing', name);
     const dir = join(temp, name);
     mkdirSync(dir);
     writeFileSync(join(dir, 'package.json'), '{"private":true}');
-    // Supply the unpublished tarball in place of the registry version.
-    npm(dir, 'install', '--strict-peer-deps', '--no-audit', '--no-fund', '--no-package-lock', serializer, clientSpec, integrationsSpec);
+    npm(dir, 'install', '--strict-peer-deps', '--no-audit', '--no-fund', '--no-package-lock', clientSpec, integrationsSpec);
     copyFileSync(join(__dirname, 'runtime.mjs'), join(dir, 'runtime.mjs'));
     execFileSync(process.execPath, ['runtime.mjs', clientFormat, integrationFormat, shared], { cwd: dir, stdio: 'inherit' });
     return dir;
@@ -69,6 +67,8 @@ function checkTypes(dir, ts, mode) {
         import type { RelewiseClientOptions } from '@relewise/client/dist';
         import type { RelewiseRequestOptions } from '@relewise/client/dist/index';
         import { Integrator, DataAccessor } from '@relewise/integrations';
+        import { integrationSerializer } from '@relewise/client/serialization';
+        const contentType: string = integrationSerializer.contentType;
         Tracker.defaultSerialization = 'json';
         RelewiseClient.defaultSerialization = undefined;
         Integrator.defaultSerialization = undefined;
@@ -96,35 +96,38 @@ function checkTypes(dir, ts, mode) {
 }
 
 async function test() {
-    const serializer = pack(serialization);
     const sdk = pack(client);
     const integrations = pack(resolve(client, '../integrations'));
-    const pair = install('candidate', serializer, sdk, integrations, binary, binary);
+    const pair = install('candidate', sdk, integrations, binary, binary);
     const load = createRequire(join(pair, 'package.json'));
-    for (const name of ['@relewise/client', '@relewise/integrations']) {
-        const manifest = load(name + '/package.json');
-        assert.equal(manifest.dependencies['@relewise/serialization'], require('../../../serialization/package.json').version);
-        const fromSdk = createRequire(load.resolve(name));
-        assert.equal(fromSdk.resolve('@relewise/serialization'), load.resolve('@relewise/serialization'));
+    const fromIntegrations = createRequire(load.resolve('@relewise/integrations'));
+    for (const name of ['@relewise/client', '@relewise/client/serialization']) {
+        assert.equal(fromIntegrations.resolve(name), load.resolve(name));
+    }
+    for (const file of ['@relewise/client', '@relewise/client/dist/cjs/codec.js']) {
+        assert.doesNotMatch(readFileSync(load.resolve(file), 'utf8'), /UserQuery|BatchedTrackingRequest/);
     }
     await checkScripts(pair);
     for (const ts of [require('typescript'), require('../../node_modules/typescript')]) {
         for (const mode of ['Bundler', 'NodeNext', 'NodeNext-SSR']) checkTypes(pair, ts, mode);
     }
     await checkBrowser(pair);
-    await checkPeer(pair, binary, false);
+    await checkPeer(pair, false);
+    await checkPeer(pair, true);
 
-    // Check independent upgrades, including the oldest supported stable peer.
-    // Integrations 1.2.0 only accepts a 2.x client. Keep checking its exports on a supported
-    // pair when testing a new client major. The candidate pair must always install together.
-    const clientV2 = load('@relewise/client/package.json').version.startsWith('2.');
-    const previous = install('released-integrations', serializer, clientV2 ? sdk : '@relewise/client@2.30.0',
-        '@relewise/integrations@1.2.0', clientV2 ? binary : json, json, 'bundled');
+    const previous = install('released', '@relewise/client@2.30.0', '@relewise/integrations@1.2.0', json, json, 'bundled');
+    checkExports('@relewise/client', previous, pair);
     checkExports('@relewise/integrations', previous, pair);
+    // Older clients lack the serialization entry point. npm must reject them before runtime.
     for (const version of ['2.29.0', '2.30.0']) {
-        const dir = install('client-' + version, serializer, '@relewise/client@' + version, integrations, json, json);
-        checkExports('@relewise/client', dir, pair);
-        await checkPeer(dir, json, true);
+        const dir = join(temp, 'unsupported-' + version);
+        mkdirSync(dir);
+        writeFileSync(join(dir, 'package.json'), '{"private":true}');
+        const args = [process.env.npm_execpath, 'install', '--strict-peer-deps', '--ignore-scripts',
+            '--no-audit', '--no-fund', '@relewise/client@' + version, integrations];
+        assert.throws(() => execFileSync(process.execPath, args, { cwd: dir, stdio: 'pipe' }),
+            error => /ERESOLVE/.test(error.stderr) && /peer @relewise\/client/.test(error.stderr));
+        console.log('Rejected incompatible client', version);
     }
 }
 

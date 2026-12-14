@@ -1,10 +1,10 @@
+import { json, Serializer, unsupported } from './serialization';
 import version from './version';
 import { debugState, disableDebug, enableDebug, startDebug } from './debug';
 import { isInvalidTokenResponse } from './oauthChallenge';
 import { OAuthClientCredentials, OAuthTokenProvider } from './oauthTokenProvider';
-import { json, SerializationFormat, Serializer, unsupported } from '@relewise/serialization';
 
-export type { SerializationFormat } from '@relewise/serialization';
+export type SerializationFormat = 'json' | 'messagepack';
 
 export interface RelewiseClientOptions {
     /** Overrides the shared serialization default for this client. */
@@ -67,7 +67,7 @@ function isValidOAuthServerUrl(serverUrl: string): boolean {
 let defaultSerialization: SerializationFormat | undefined;
 
 export abstract class RelewiseClient {
-    /** Applies to subsequently constructed clients. Set to undefined to restore MessagePack. */
+    /** Set RelewiseClient.defaultSerialization for subsequently constructed clients. Set to undefined to restore MessagePack. */
     public static get defaultSerialization(): SerializationFormat | undefined {
         return defaultSerialization;
     }

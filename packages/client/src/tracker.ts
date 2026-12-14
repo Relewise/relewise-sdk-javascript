@@ -1,4 +1,4 @@
-import { trackingSerializer } from '@relewise/serialization';
+import { trackingSerializer } from './serialization';
 import { RelewiseClient, RelewiseClientOptions, RelewiseOAuthClientOptions, RelewiseRequestOptions } from './relewise.client';
 import { OAuthClientCredentials } from './oauthTokenProvider';
 import {

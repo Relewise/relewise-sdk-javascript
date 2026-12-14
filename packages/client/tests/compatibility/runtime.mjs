@@ -11,6 +11,13 @@ assert.equal(client.Tracker, Tracker);
 assert.equal(client.RelewiseClient, RelewiseClient);
 assert.equal(integrations.Integrator, Integrator);
 assert.equal(new Integrator('dataset', 'key') instanceof RelewiseClient, shared === 'shared');
+if (shared === 'shared') {
+    const subpath = '@relewise/client/serialization';
+    const { integrationSerializer } = await import(subpath);
+    assert.equal(integrationSerializer, require(subpath).integrationSerializer);
+    assert.equal(new Integrator('dataset', 'key').messagePackSerializer, integrationSerializer);
+    assert.equal('integrationSerializer' in client, false);
+}
 
 const formats = [];
 globalThis.fetch = async (_, { headers, body }) => {

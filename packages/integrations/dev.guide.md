@@ -1,7 +1,7 @@
 ## Usage
 
-Build the sibling serializer first. Follow the [checkout and compatibility checks](../client/dev.guide.md#building-from-a-checkout)
-to test integrations with the local client and released peers.
+Build the sibling client and its declarations first. Follow the [checkout and compatibility checks](../client/dev.guide.md#building-from-a-checkout)
+to test integrations with the local client and check that incompatible older peers are rejected.
 
 The following tasks are available for `npm run`:
 

@@ -4,19 +4,8 @@ module.exports = {
     testEnvironment: 'node',
     extensionsToTreatAsEsm: ['.ts'],
     moduleDirectories: ['node_modules'],
+    // Load the linked client's compiled CommonJS entries exactly as consumers do.
     transform: {
-        '^.+\\.[tj]s$': 'ts-jest',
-    },
-    transformIgnorePatterns: [
-        'node_modules/(?!(@relewise)/)',
-        '../lib/dist/cjs/relewise-integrations.js',
-    ],
-    globals: {
-        'ts-jest': {
-            tsconfig: {
-                allowJs: true,
-                types: ['jest', 'node'],
-            },
-        },
+        '^.+\\.ts$': ['ts-jest', { tsconfig: { types: ['jest', 'node'] } }],
     },
 };

@@ -68,6 +68,11 @@ internal static class Fixtures
             response = Convert.ToBase64String(MessagePackSerializer.Serialize(response)),
             batch = Convert.ToBase64String(MessagePackSerializer.Serialize(batch)),
             users = Convert.ToBase64String(MessagePackSerializer.Serialize(users)),
+            // Model a Language response with a field appended by a newer API.
+            futureMap = Convert.ToBase64String(MessagePackSerializer.Serialize(
+                ("en", new Dictionary<string, int> { ["key"] = 1 }))),
+            futureData = Convert.ToBase64String(MessagePackSerializer.Serialize(
+                ("en", new Dictionary<string, DataValue> { ["key"] = new DataValue("value") }))),
             expected = response,
             expectedBatch = batch,
             expectedUsers = users

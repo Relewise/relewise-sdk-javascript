@@ -1,17 +1,35 @@
 ---
 name: upgrade-dependencies
-description: Upgrade npm dependencies in relewise-sdk-javascript with a safe branch and PR flow. Use when asked to refresh package versions, maintain npm dependencies, or prepare a dependency-upgrade PR for this repository. Require a Trello card URL, enforce clean-main preflight checks, create a monthly chore branch, upgrade direct dependencies across package manifests, run script-compatibility smoke checks (including client gen-api when relevant), resolve manageable compatibility fallout, run repo-aligned validation, then push and open a PR with the Trello link on the first line.
+description: Inventory or upgrade npm workspace dependencies in relewise-sdk-javascript. Use for dependency audits, refreshes and upgrade PRs. Explicit upgrades include validation and shared Trello delivery by default.
 ---
 
 # Upgrade Dependencies
 
 ## Goal
-Upgrade direct npm dependencies to latest stable versions for this repository and deliver a validated PR to `main`.
+Upgrade direct npm dependencies to latest stable versions for this repository.
 
-## Required Input
-Require a Trello card URL before running upgrade work.
+## Upgrade scope and delivery
 
-If the prompt does not include a Trello URL, ask for it first and do not continue until provided.
+An explicit upgrade invocation authorizes Trello, commit, push and PR creation by default. Never publish packages, merge or deploy. Respect narrower requests.
+
+- Inventory or audit only: run read-only checks and stop before Git changes or external writes.
+- Local only: skip both handoffs, Trello and remote Git operations. Discover, apply and validate changes within the requested local scope, then report and stop.
+- Resume: verify the existing task, branch, diff and card. Preserve their identifiers and unrelated work. Continue at the first unfinished step, including validation and delivery even if the updated branch now looks current. Skip fresh-run preflight, discovery and branch creation.
+
+### New upgrade
+
+1. Apply repository preflight within scope. When a card is supplied, invoke **Start work** in the global `$deliver-pr-with-trello` skill with that card before discovery.
+2. Check for eligible updates without changing tracked files, using the policies below. Report failed discovery as incomplete. If no updates qualify, record the result on any supplied card and stop without creating a card, branch or PR.
+3. For eligible changes, resolve the run identity before creating anything. Check local and remote branches and all PRs including closed ones. If no card was supplied, invoke **Start work** now. Check matching cards for this repository before creating a new one. Resume a confirmed unfinished run or use the resolved identity for a new run. Require a card before implementation and for every PR.
+4. Create the selected branch before editing. Apply the repository upgrade rules and validation below.
+
+Use the local start date. Use `chore/upgrade-dependencies-yyyyMMdd`, PR title `chore: upgrade dependencies (yyyy-MM-dd)` and new card title `Upgrade dependencies (yyyy-MM-dd)` with the shared routing prefix. For another independent run that day use the next unused sequence across branches, PRs and cards, e.g. branch ending `-2` and both titles ending `(2026-12-15 #2)`. Never overwrite an existing branch.
+
+### Delivery
+
+After validation, review the diff. Pass only intended dependency and compatibility changes to **Deliver work** in `$deliver-pr-with-trello`, targeting `main`. Supply versions before and after, fixes, deferrals with reasons and validation results for the card and PR. Let the global skill own delivery and review. Report the branch, card and PR links when created.
+
+If the global skill is unavailable, stop before the first required handoff. Ask the user to sync the shared OneDrive folder `Development/Codex/.agents/skills/deliver-pr-with-trello` and expose it globally. On Windows, a directory junction at `$CODEX_HOME/skills/deliver-pr-with-trello` (default `~/.codex/skills/deliver-pr-with-trello`) can point to their local synced skill folder containing `SKILL.md`. Reload skills and resume. Never bypass the handoff.
 
 ## Preflight Git Safety
 Run commands from repository root.
@@ -47,25 +65,6 @@ git pull --ff-only origin main
 Abort if not fast-forward or if pull fails.
 
 Do not continue when any preflight step fails.
-
-## Branch Creation
-Use a monthly branch:
-
-```powershell
-$stamp = Get-Date -Format 'yyyyMM'
-$branchName = "chore/upgrade-dependencies-$stamp"
-```
-
-Abort if branch exists locally or remotely:
-```powershell
-git show-ref --verify --quiet "refs/heads/$branchName"
-git ls-remote --exit-code --heads origin $branchName
-```
-
-Create and switch:
-```powershell
-git switch -c $branchName
-```
 
 ## Version Range Preservation Rules
 Preserve existing version-range declarations when upgrading dependencies.
@@ -198,60 +197,26 @@ npm --prefix .\packages\client run integration-test --DATASET_ID=... --API_KEY=.
 ```
 - If secrets are unavailable, report integration tests as not run.
 
-## Commit, Push, and Pull Request
-1. Confirm required script compatibility smoke checks passed (including `packages/client gen-api` when relevant).
-2. Commit dependency and compatibility changes on the upgrade branch.
-3. Push branch:
-```powershell
-git push -u origin $branchName
-```
-4. Create PR to `main`.
+## Repository PR content
 
-Preferred automated flow with GitHub CLI:
-```powershell
-$prBodyPath = ".\\upgrade-dependencies-pr-body.md"
-$prBodyTemplate = @'
-__TRELLO_CARD_URL__
+Include these details below the card link. Replace placeholders with actual results.
 
-## Summary
+### Summary
 - <short summary of upgraded dependencies and compatibility fixes>
 - <skipped fixed-skip/ranged dependencies kept unchanged, plus recommended minimum-version bumps (if any)>
 
-## Validation
+### Validation
 - `packages/client`: <build/test result or not touched>
 - `packages/integrations`: <build/test result or not touched>
 - `packages/code-analyzer`: <lint result or not touched>
 - `integration tests`: <result or not run>
 
-## Notes
+### Notes
 - <known issues or limitations>
-'@
-$prBody = $prBodyTemplate -replace '__TRELLO_CARD_URL__', $TrelloCardUrl
-Set-Content -Path $prBodyPath -Value $prBody -Encoding utf8
-
-$prUrl = gh pr create --base main --head $branchName --title "chore: upgrade dependencies ($stamp)" --body-file $prBodyPath
-if ($LASTEXITCODE -ne 0) { throw 'gh pr create failed.' }
-Write-Host "PR URL: $prUrl"
-```
-
-Manual fallback:
-```powershell
-git push -u origin $branchName
-Write-Host "Create PR: https://github.com/Relewise/relewise-sdk-javascript/compare/main...$branchName?expand=1"
-Write-Host "PR title: chore: upgrade dependencies ($stamp)"
-Write-Host "PR body file: $prBodyPath"
-```
-
-Keep the Trello URL as the first line in PR description.
-Write the PR body file as UTF-8 to avoid symbol corruption in GitHub-rendered text.
 
 ## Output Expectations
 Provide a final summary with:
-- Trello URL used
-- branch name
 - upgraded npm packages grouped by manifest path
 - compatibility fixes applied
 - results for each validation command
 - skipped fixed-skip/ranged dependencies kept unchanged, with recommended minimum-version bumps when applicable.
-- pushed branch URL
-- PR URL, or exact manual fallback instructions when automated PR creation is unavailable

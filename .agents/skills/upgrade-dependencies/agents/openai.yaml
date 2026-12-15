@@ -1,4 +1,4 @@
 interface:
   display_name: "Upgrade Dependencies"
-  short_description: "Safe npm upgrades for SDK monorepo"
-  default_prompt: "Use $upgrade-dependencies to safely upgrade dependencies in relewise-sdk-javascript with clean-branch preflight, per-package validation, and a Trello-linked PR."
+  short_description: "Upgrade dependencies with shared Trello delivery"
+  default_prompt: "Use $upgrade-dependencies to upgrade and validate dependencies, using $deliver-pr-with-trello for tracking and delivery."

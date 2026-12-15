@@ -16,7 +16,7 @@ The repository is a multi-package TypeScript SDK. Follow this guide to keep chan
 - `upgrade-dependencies`:
   - Location: `.agents/skills/upgrade-dependencies/SKILL.md`
   - Use when asked to refresh npm package versions or prepare dependency-upgrade PRs for this repository.
-  - This skill enforces clean-main preflight checks, monthly chore branch creation, direct dependency upgrades, script-compatibility smoke checks (`packages/client` `gen-api` when relevant), per-package validation, and Trello-first PR descriptions.
+  - This skill enforces clean-main preflight checks, dated chore branches, direct dependency upgrades, script-compatibility smoke checks (`packages/client` `gen-api` when relevant), per-package validation, and Trello-first PR descriptions.
 - `update-sdk`:
   - Location: `.agents/skills/update-sdk/SKILL.md`
   - Use when asked to regenerate `@relewise/client` models/types from Swagger.
@@ -85,14 +85,13 @@ Core expectations from the skill:
 
 1. Start from a clean working tree.
 2. Ensure `origin` exists, fetch, switch to `main`, and fast-forward (`git pull --ff-only`).
-3. Create a monthly branch (example: `chore/upgrade-dependencies-YYYYMM`).
+3. Follow the skill’s discovery and card handoff, then use a dated upgrade branch with a sequence for additional same-day runs.
 4. Upgrade direct `dependencies` and `devDependencies` in each target package.
 5. Keep each package lockfile updated.
 6. Resolve manageable compatibility fallout (types, build, test failures).
 7. Run script compatibility smoke checks before first commit (for `packages/client` tooling/script changes, run `npm --prefix .\packages\client run gen-api`).
 8. Run required validation (build + unit; integration tests conditional).
-9. Push and open PR to `main`.
-10. Put the Trello card URL on the first line of the PR description.
+9. Delegate delivery to `$deliver-pr-with-trello` targeting `main`, unless the user limited scope.
 
 Notes:
 - Dependabot already opens monthly grouped updates for `packages/client` and `packages/integrations`.

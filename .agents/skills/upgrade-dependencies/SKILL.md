@@ -12,20 +12,29 @@ Upgrade direct npm dependencies to latest stable versions for this repository.
 
 An explicit upgrade invocation authorizes Trello, commit, push and PR creation by default. Never publish packages, merge or deploy. Respect narrower requests.
 
+Choose one path. These scope rules override later Git and delivery instructions.
+
 - Inventory or audit only: run read-only checks and stop before Git changes or external writes.
-- Local only: skip both handoffs, Trello and remote Git operations. Discover, apply and validate changes within the requested local scope, then report and stop.
+- Local only: inspect local status and diff, preserve unrelated work and stop on overlapping edits. Skip Git preflight, branch changes, remote Git operations, card requirements, both handoffs and delivery. Use read-only discovery, apply eligible changes locally, run repository validation, report and stop.
 - Resume: verify the existing task, branch, diff and card. Preserve their identifiers and unrelated work. Continue at the first unfinished step, including validation and delivery even if the updated branch now looks current. Skip fresh-run preflight, discovery and branch creation.
+- New full delivery: follow the steps below.
 
-### New upgrade
+### Read-only discovery
 
-1. Apply repository preflight within scope. When a card is supplied, invoke **Start work** in the global `$deliver-pr-with-trello` skill with that card before discovery.
-2. Check for eligible updates without changing tracked files, using the policies below. Report failed discovery as incomplete. If no updates qualify, record the result on any supplied card and stop without creating a card, branch or PR.
-3. For eligible changes, resolve the run identity before creating anything. Check local and remote branches and all PRs including closed ones. If no card was supplied, invoke **Start work** now. Check matching cards for this repository before creating a new one. Resume a confirmed unfinished run or use the resolved identity for a new run. Require a card before implementation and for every PR.
+Apply all exclusions, range rules and compatibility policies below before deciding what qualifies. Keep reports outside the checkout. Do not edit manifests or lockfiles during discovery.
+
+- npm: inspect each in-scope manifest and lockfile. Compare direct registry dependencies with stable releases using `npm view <package> versions --json` without installing. If using `npm outdated --json`, exit 1 can indicate outdated packages. Check the JSON and errors before interpreting it. Defer all installs and lockfile regeneration until implementation.
+
+### New full delivery only
+
+1. Apply repository preflight. When a card is supplied, invoke **Start work** in the global `$deliver-pr-with-trello` skill with that card before discovery.
+2. Run read-only discovery. Stop and report incomplete results on failure. If no updates qualify, record the result on any supplied card and stop without creating a card, branch or PR.
+3. For eligible changes, inspect local and remote branches and all PRs including closed ones. If no card was supplied, invoke **Start work** with that context. This phase must search for matching cards and reuse a confirmed match before considering creation. Resume an existing unfinished run when identified. For a new run, resolve the sequence across all three sources before creating a card. Require a card before implementation and for every PR.
 4. Create the selected branch before editing. Apply the repository upgrade rules and validation below.
 
-Use the local start date. Use `chore/upgrade-dependencies-yyyyMMdd`, PR title `chore: upgrade dependencies (yyyy-MM-dd)` and new card title `Upgrade dependencies (yyyy-MM-dd)` with the shared routing prefix. For another independent run that day use the next unused sequence across branches, PRs and cards, e.g. branch ending `-2` and both titles ending `(2026-12-15 #2)`. Never overwrite an existing branch.
+With the local start date, use `chore/upgrade-dependencies-yyyyMMdd`, PR title `chore: upgrade dependencies (yyyy-MM-dd)` and new card title `Upgrade dependencies (yyyy-MM-dd)` with the shared routing prefix. For another independent run that day use the next unused sequence across branches, PRs and cards, e.g. branch ending `-2` and both titles ending `(2026-12-15 #2)`. Never overwrite an existing branch.
 
-### Delivery
+### Full delivery only
 
 After validation, review the diff. Pass only intended dependency and compatibility changes to **Deliver work** in `$deliver-pr-with-trello`, targeting `main`. Supply versions before and after, fixes, deferrals with reasons and validation results for the card and PR. Let the global skill own delivery and review. Report the branch, card and PR links when created.
 

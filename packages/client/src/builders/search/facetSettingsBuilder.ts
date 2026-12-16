@@ -29,7 +29,7 @@ export class FacetSettingsBuilder {
     */
     public sortByHits(): this {
         this.settings.sorting = {
-            $type: 'Relewise.Client.DataTypes.Search.Facets.Sorting.ByHitsFacetSorting, Relewise.Client'
+            $type: 'Relewise.Client.DataTypes.Search.Facets.Sorting.ByHitsFacetSorting, Relewise.Client',
         };
 
         return this;

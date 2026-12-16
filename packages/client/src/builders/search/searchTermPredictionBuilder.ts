@@ -8,7 +8,7 @@ export class SearchTermPredictionBuilder extends SearchRequestBuilder {
     private targetEntityTypes: ('Product' | 'Variant' | 'ProductCategory' | 'Brand' | 'Content' | 'ContentCategory')[] | null = null;
 
     constructor(settings: Settings) {
-        super(settings)
+        super(settings);
     }
 
     public take(count: number): this {

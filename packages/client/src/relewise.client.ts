@@ -189,13 +189,13 @@ export abstract class RelewiseClient {
         }
 
         const errorMessage =
-            "Network error or preflight request failed.\n" +
-            (possibleCause ? `Possible cause: ${possibleCause}\n` : "") +
-            "Troubleshooting steps:\n" +
-            "- Check your credentials are correct and active\n" +
-            "- Verify the Dataset ID exists and is correctly spelled\n" +
-            "- Ensure the server URL is reachable from your network\n" +
-            "- Check browser console/network tab for blocked requests or CORS issues" +
+            'Network error or preflight request failed.\n' +
+            (possibleCause ? `Possible cause: ${possibleCause}\n` : '') +
+            'Troubleshooting steps:\n' +
+            '- Check your credentials are correct and active\n' +
+            '- Verify the Dataset ID exists and is correctly spelled\n' +
+            '- Ensure the server URL is reachable from your network\n' +
+            '- Check browser console/network tab for blocked requests or CORS issues' +
             extraInfo;
 
         console.error(errorMessage);

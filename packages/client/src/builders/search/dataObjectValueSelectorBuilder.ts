@@ -18,7 +18,7 @@ export class DataObjectValueSelectorBuilder {
     })
     {
         if (!key) 
-            throw new Error('DataObjectValueSelector key can\'t be null or empty')
+            throw new Error('DataObjectValueSelector key can\'t be null or empty');
 
         this.key = key;
         
@@ -33,7 +33,7 @@ export class DataObjectValueSelectorBuilder {
                     skip: settings.filter.skip,
                     take: settings.filter.take, 
                     conditions: conditionsBuilder.build(),
-                }
+                };
             }
     
             if (settings.childSelector) {
@@ -56,13 +56,13 @@ export class DataObjectValueSelectorBuilder {
 
     public build(): DataObjectValueSelector {
         if (!this.key) 
-            throw new Error('DataObjectValueSelector key can\'t be null or empty - did you forget to use .select(\'key)?\'')
+            throw new Error('DataObjectValueSelector key can\'t be null or empty - did you forget to use .select(\'key)?\'');
     
         return {
             key: this.key,
             filter: this.filter,
             childSelector: this.childSelector,
             fallbackSelector: this.fallbackSelector,
-        }
+        };
     }
 }

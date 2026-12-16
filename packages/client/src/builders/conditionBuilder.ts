@@ -108,6 +108,6 @@ export class ConditionBuilder {
     public build(): ValueConditionCollection | null {
         return this.conditions.length === 0
             ? null
-            : { items: this.conditions }
+            : { items: this.conditions };
     }
 }

@@ -118,6 +118,6 @@ export class DataObjectFilterConditionBuilder {
     public build(): DataObjectFilterConditions[] | null {
         return this.conditions.length === 0
             ? null
-            : this.conditions
+            : this.conditions;
     }
 }

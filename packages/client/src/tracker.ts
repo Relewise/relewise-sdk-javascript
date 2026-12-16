@@ -177,8 +177,8 @@ export class Tracker extends RelewiseClient {
                 $type: 'Relewise.Client.DataTypes.ProductEngagement, Relewise.Client',
                 user: user,
                 id: product,
-                engagement: engagement
-            }
+                engagement: engagement,
+            },
         }, options);
     }
 
@@ -189,8 +189,8 @@ export class Tracker extends RelewiseClient {
                 $type: 'Relewise.Client.DataTypes.ContentEngagement, Relewise.Client',
                 user: user,
                 id: contentId,
-                engagement: engagement
-            }
+                engagement: engagement,
+            },
         }, options);
     }
 
@@ -215,7 +215,7 @@ export class Tracker extends RelewiseClient {
                 feedId: feedId,
                 dwellTimeMilliseconds: dwellTimeMilliseconds,
                 visibleItems: visibleItems,
-            }
+            },
         }, options);
     }
 
@@ -227,7 +227,7 @@ export class Tracker extends RelewiseClient {
                 user: user,
                 feedId: feedId,
                 item: item,
-            }
+            },
         }, options);
     }
 
@@ -239,7 +239,7 @@ export class Tracker extends RelewiseClient {
                 user: user,
                 feedId: feedId,
                 item: item,
-            }
+            },
         }, options);
     }
 }

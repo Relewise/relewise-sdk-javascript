@@ -4,8 +4,9 @@ export class ContentHighlightingBuilder {
     private enabledState: boolean = true;
     private highlightable: ContentHighlightProps = {
         $type: 'Relewise.Client.Requests.Shared.Highlighting.ContentHighlightProps, Relewise.Client',
-        displayName: false
+        displayName: false,
     };
+
     private limit: HighlightSettings2ContentContentHighlightPropsHighlightSettings2Limits = {};
     private shape: HighlightSettings2ContentContentHighlightPropsHighlightSettings2ResponseShape = { };
 
@@ -40,7 +41,7 @@ export class ContentHighlightingBuilder {
             enabled: this.enabledState,
             highlightable: this.highlightable,
             limit: this.limit,
-            shape: this.shape
+            shape: this.shape,
         };
     }
 }

@@ -346,6 +346,17 @@ test('resolves MessagePack options once per client and leaves JSON untouched', a
     expect(log).toHaveBeenCalledTimes(1);
 });
 
+test('a broken console cannot block dispatch when warning about extra properties', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => { throw new Error('log sink unavailable'); });
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    const user = { authenticatedId: 'A', extra: true };
+    const tracker = new Tracker('dataset', 'key');
+    await tracker.trackProductView({ productId: 'item', user });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1]?.headers).toMatchObject({ 'Content-Type': binary });
+});
+
 test.each([undefined, 'warn', 'ignore'] as const)('omits extra properties in %s mode without changing customer keys', async mode => {
     const log = jest.spyOn(console, 'error').mockImplementation(() => {});
     const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));

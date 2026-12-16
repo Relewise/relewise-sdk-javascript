@@ -26,7 +26,18 @@ AddClient("search", "src/searcher.ts");
 AddClient("recommendations", "src/recommender.ts");
 AddClient("integrations", "../integrations/src/integrator.ts", "../integrations/src/dataAccessor.ts");
 WriteContracts();
-File.WriteAllText(Path.Combine(output, "schema.json"), System.Text.Json.JsonSerializer.Serialize(new { names, contracts, dataTypes = Enum.GetNames<DataValue.DataValueTypes>() }));
+// Swagger can list subclasses even when MessagePack writes the declared concrete
+// type without a union tag. Inspect these layouts only for generation checks.
+var concreteSubtypes = new Dictionary<string, Dictionary<string, string>>();
+var exported = assembly.GetExportedTypes();
+foreach (var (model, type) in models.ToArray())
+{
+    if (type.IsSealed || type.IsAbstract || contracts[names[model]] is not List<object?[]?>) continue;
+    var derived = exported.Where(t => t.IsSubclassOf(type) && !t.IsAbstract && !t.ContainsGenericParameters).ToArray();
+    if (derived.Length == 0) continue;
+    concreteSubtypes[model] = derived.Prepend(type).ToDictionary(t => t.FullName + ", Relewise.Client", Visit);
+}
+File.WriteAllText(Path.Combine(output, "schema.json"), System.Text.Json.JsonSerializer.Serialize(new { names, contracts, concreteSubtypes, dataTypes = Enum.GetNames<DataValue.DataValueTypes>() }));
 Fixtures.Write(settings, Path.Combine(output, "messagepack.fixtures.json"));
 
 void AddClient(string client, params string[] files)

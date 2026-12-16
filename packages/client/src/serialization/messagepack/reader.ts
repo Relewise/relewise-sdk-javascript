@@ -72,17 +72,17 @@ export class Reader {
         if (tag < 128) return tag;
         if (tag >= 224) return tag - 256;
         switch (tag) {
-            case 0xca: return this.view.getFloat32(this.take(4));
-            case 0xcb: return this.view.getFloat64(this.take(8));
-            case 0xcc: return this.byte();
-            case 0xcd: return this.uint16();
-            case 0xce: return this.uint32();
-            case 0xcf: return this.uint32() * 4294967296 + this.uint32();
-            case 0xd0: return this.view.getInt8(this.take(1));
-            case 0xd1: return this.view.getInt16(this.take(2));
-            case 0xd2: return this.view.getInt32(this.take(4));
-            case 0xd3: return this.view.getInt32(this.take(4)) * 4294967296 + this.uint32();
-            default: throw new Error('Expected a MessagePack number.');
+        case 0xca: return this.view.getFloat32(this.take(4));
+        case 0xcb: return this.view.getFloat64(this.take(8));
+        case 0xcc: return this.byte();
+        case 0xcd: return this.uint16();
+        case 0xce: return this.uint32();
+        case 0xcf: return this.uint32() * 4294967296 + this.uint32();
+        case 0xd0: return this.view.getInt8(this.take(1));
+        case 0xd1: return this.view.getInt16(this.take(2));
+        case 0xd2: return this.view.getInt32(this.take(4));
+        case 0xd3: return this.view.getInt32(this.take(4)) * 4294967296 + this.uint32();
+        default: throw new Error('Expected a MessagePack number.');
         }
     }
 

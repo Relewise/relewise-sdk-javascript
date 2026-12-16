@@ -46,7 +46,11 @@ export function messagePackWriter({ contracts, operations }: Registry, WriterTyp
                 reported ||= new Set();
                 if (!reported.has(field)) {
                     reported.add(field);
-                    console.error('MessagePack omitted unknown property in ' + operation + ': ' + field);
+                    try {
+                        console.error('MessagePack omitted unknown property in ' + operation + ': ' + field);
+                    } catch {
+                        // A missing or throwing console must not turn a warning into a failed request.
+                    }
                 }
             }));
         },

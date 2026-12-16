@@ -54,40 +54,40 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
     if (depth > 100) unsupported('nesting depth');
     if (value == null) return writer.byte(0xc0);
     switch (type) {
-        case 'string': return writer.string(value);
-        case 'guid': return writer.guid(value);
-        case 'bool':
-            if (typeof value !== 'boolean') unsupported(type);
-            return writer.byte(value ? 0xc3 : 0xc2);
-        case 'int': return writer.integer(value);
-        case 'double':
-        case 'float':
-            if (!Number.isFinite(value)) unsupported(type);
-            return writer.float(value, type === 'float');
-        case 'decimal': return writer.string(decimal(value));
-        case 'date': return writer.date(value);
-        case 'Money':
-            checkFields(writer, value, type, ['amount', 'currency']);
-            checkFields(writer, value.currency, 'Currency', ['value']);
-            writer.array(2);
-            writer.string(decimal(value.amount));
-            return writer.string(value.currency.value);
-        case 'DataValue': {
-            checkFields(writer, value, type, ['type', 'value', 'isCollection']);
-            const tag = dataNames.indexOf(value.type);
-            if (tag < 0) unsupported('DataValue.type');
-            const payload = dataTypes[value.type];
-            let data = value.value;
-            // DataValueFormatter reads these two scalars directly and cannot read nil.
-            if (data == null && (payload === 'bool' || payload === 'double')) unsupported(value.type + '.value');
-            if (payload.startsWith('[]') && data != null && !Array.isArray(data)) {
-                checkFields(writer, data, value.type, ['$values']);
-                data = data.$values;
-                if (!Array.isArray(data)) unsupported(value.type + '.value');
-            }
-            writer.integer(tag);
-            return write(contracts, writer, payload, data, depth + 1);
+    case 'string': return writer.string(value);
+    case 'guid': return writer.guid(value);
+    case 'bool':
+        if (typeof value !== 'boolean') unsupported(type);
+        return writer.byte(value ? 0xc3 : 0xc2);
+    case 'int': return writer.integer(value);
+    case 'double':
+    case 'float':
+        if (!Number.isFinite(value)) unsupported(type);
+        return writer.float(value, type === 'float');
+    case 'decimal': return writer.string(decimal(value));
+    case 'date': return writer.date(value);
+    case 'Money':
+        checkFields(writer, value, type, ['amount', 'currency']);
+        checkFields(writer, value.currency, 'Currency', ['value']);
+        writer.array(2);
+        writer.string(decimal(value.amount));
+        return writer.string(value.currency.value);
+    case 'DataValue': {
+        checkFields(writer, value, type, ['type', 'value', 'isCollection']);
+        const tag = dataNames.indexOf(value.type);
+        if (tag < 0) unsupported('DataValue.type');
+        const payload = dataTypes[value.type];
+        let data = value.value;
+        // DataValueFormatter reads these two scalars directly and cannot read nil.
+        if (data == null && (payload === 'bool' || payload === 'double')) unsupported(value.type + '.value');
+        if (payload.startsWith('[]') && data != null && !Array.isArray(data)) {
+            checkFields(writer, data, value.type, ['$values']);
+            data = data.$values;
+            if (!Array.isArray(data)) unsupported(value.type + '.value');
         }
+        writer.integer(tag);
+        return write(contracts, writer, payload, data, depth + 1);
+    }
     }
     if (type.startsWith('[]')) {
         if (!Array.isArray(value)) unsupported(type);
@@ -195,18 +195,18 @@ function read(contracts: Contracts, reader: Reader, type: string, depth: number)
     if (depth > 100) throw new Error('MessagePack nesting limit exceeded.');
     if (reader.nil()) return null;
     switch (type) {
-        case 'string':
-        case 'guid': return reader.string();
-        case 'bool': return reader.bool();
-        case 'int':
-        case 'double': return reader.number();
-        case 'float': return jsonFloat(reader.number());
-        case 'decimal': return Number(reader.string());
-        case 'date': return reader.date();
-        case 'Money':
-            if (reader.array() !== 2) throw new Error('Invalid Money.');
-            return { amount: Number(reader.string()), currency: { value: reader.string() } };
-        case 'DataValue': return readDataValue(contracts, reader, depth);
+    case 'string':
+    case 'guid': return reader.string();
+    case 'bool': return reader.bool();
+    case 'int':
+    case 'double': return reader.number();
+    case 'float': return jsonFloat(reader.number());
+    case 'decimal': return Number(reader.string());
+    case 'date': return reader.date();
+    case 'Money':
+        if (reader.array() !== 2) throw new Error('Invalid Money.');
+        return { amount: Number(reader.string()), currency: { value: reader.string() } };
+    case 'DataValue': return readDataValue(contracts, reader, depth);
     }
     if (type.startsWith('[]')) {
         const count = reader.array();

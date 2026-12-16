@@ -225,16 +225,16 @@ export abstract class RelewiseClient {
             const message = err.message.toLowerCase();
 
             if (message.includes('failed to fetch')) {
-                possibleCause = 'Failed to connect to API. Possible network outage, incorrect server URL, or CORS/preflight issue.';
+                possibleCause = 'Network outage, incorrect server URL or CORS issue.';
             }
             else if (message.includes('401') || message.includes('unauthorized')) {
-                possibleCause = 'Unauthorized: Your credentials might be missing, expired, or incorrect.';
+                possibleCause = 'Missing, expired or incorrect credentials.';
             }
             else if (message.includes('403') || message.includes('forbidden')) {
-                possibleCause = 'Forbidden: Your credentials might not have access to this dataset.';
+                possibleCause = 'No access to this dataset.';
             }
             else if (message.includes('404') || message.includes('not found')) {
-                possibleCause = 'Not Found: The Dataset ID or endpoint may be incorrect.';
+                possibleCause = 'Incorrect dataset ID or endpoint.';
             }
         }
         else {
@@ -242,9 +242,9 @@ export abstract class RelewiseClient {
         }
 
         const errorMessage =
-            "Network error or preflight request failed.\n" +
-            (possibleCause ? `Possible cause: ${possibleCause}\n` : "") +
-            "Check your credentials, Dataset ID and server URL. Check the browser console for CORS issues." +
+            'Network error or preflight request failed.\n' +
+            (possibleCause ? `Possible cause: ${possibleCause}\n` : '') +
+            'Check your credentials, Dataset ID and server URL. Check the browser console for CORS issues.' +
             extraInfo;
 
         console.error(errorMessage);

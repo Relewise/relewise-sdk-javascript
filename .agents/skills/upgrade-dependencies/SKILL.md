@@ -185,7 +185,7 @@ npm --prefix .\packages\client run gen-api
 2. Treat failures as blocking and fix before commit/push.
 3. If generated drift is not intended for this dependency PR, restore generated files after the smoke check:
 ```powershell
-git restore .\packages\client\src\models\data-contracts.ts
+git restore .\packages\client\src\models\data-contracts.ts .\packages\client\src\serialization\generated .\packages\client\tests\unit-tests\messagepack.fixtures.json
 ```
 4. Record whether `gen-api` was run and passed in the PR validation section.
 

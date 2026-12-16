@@ -1,6 +1,6 @@
 // Compare the public fields of reachable MessagePack models. Private binary slots
 // have no JSON name. Swagger describes enums inline and inherited fields via allOf.
-module.exports = function validateContracts(swagger, { names, contracts, dataTypes }) {
+module.exports = function validateContracts(swagger, { names, contracts, concreteSubtypes = {}, dataTypes }) {
     const schemas = new Map(Object.entries(swagger.components.schemas).map(([name, schema]) => [name.replaceAll('`', ''), schema]));
     const models = Object.fromEntries(Object.entries(names).map(([name, id]) => [id, name]));
     const errors = new Set();
@@ -16,6 +16,13 @@ module.exports = function validateContracts(swagger, { names, contracts, dataTyp
     }
     const primitives = { string: 'string', guid: 'string', date: 'string', bool: 'boolean', int: 'integer',
         float: 'number', double: 'number', decimal: 'number' };
+    function checkVariants(path, alternatives, ids) {
+        const remaining = new Set(ids.map(id => models[id]));
+        for (const item of alternatives) {
+            if (!remaining.delete(ref(item))) errors.add(path + ': unsupported or duplicate Swagger subtype ' + ref(item));
+        }
+        for (const name of remaining) errors.add(path + ': missing Swagger subtype ' + name);
+    }
     function compare(path, type, field) {
         if (type.startsWith('[]') && field.type === 'array' && field.items) return compare(path + '[]', type.slice(2), field.items);
         if (type.startsWith('{}') && field.type === 'object' && typeof field.additionalProperties === 'object')
@@ -27,12 +34,8 @@ module.exports = function validateContracts(swagger, { names, contracts, dataTyp
             else compare(path + '.value', type.slice(5), pair.value);
             return;
         }
-        if (field.oneOf && contract?.union) {
-            const variants = new Set(contract.union.filter(Boolean).map(([id]) => models[id]));
-            if (field.oneOf.length !== variants.size || field.oneOf.some(item => !variants.has(ref(item))))
-                errors.add(path + ': Swagger and MessagePack subtypes differ');
-            return;
-        }
+        if (field.oneOf && contract?.union)
+            return checkVariants(path, field.oneOf, contract.union.filter(Boolean).map(([id]) => id));
         if (contract && !Array.isArray(contract) && contract.values) {
             const values = Object.keys(contract.values);
             if (!field.enum || values.length !== field.enum.length || field.enum.some(v => !Object.hasOwn(contract.values, v)))
@@ -40,8 +43,10 @@ module.exports = function validateContracts(swagger, { names, contracts, dataTyp
             return;
         }
         const expected = models[type] ?? primitives[type] ?? type;
-        // A non-union field is serialized using its declared concrete type.
-        if (Array.isArray(contract) && field.oneOf?.some(item => ref(item) === expected)) return;
+        if (Array.isArray(contract) && field.oneOf) {
+            const subtypes = concreteSubtypes[expected];
+            return checkVariants(path, field.oneOf, subtypes ? Object.values(subtypes) : [type]);
+        }
         const actual = ref(field) ?? ref(field.allOf?.[0]) ?? field.type;
         if (expected !== actual) errors.add(path + ': Swagger has ' + actual + ', MessagePack has ' + expected);
         const format = { date: 'date-time', guid: 'uuid', float: 'float', double: 'double', decimal: 'double' }[type];
@@ -73,14 +78,22 @@ module.exports = function validateContracts(swagger, { names, contracts, dataTyp
             errors.add(name + ': missing from Swagger');
             continue;
         }
-        if (contract.union) {
+        if (contract.union || concreteSubtypes[name]) {
             const mapping = schema.discriminator?.mapping ?? {};
-            const tags = new Map(contract.union.filter(Boolean).map(([type, suffix]) =>
-                ['Relewise.Client.' + suffix + ', Relewise.Client', models[type]]));
+            const tags = contract.union
+                ? new Map(contract.union.filter(Boolean).map(([type, suffix]) =>
+                    ['Relewise.Client.' + suffix + ', Relewise.Client', models[type]]))
+                : new Map(Object.entries(concreteSubtypes[name]).map(([tag, type]) => [tag, models[type]]));
             for (const key of new Set([...Object.keys(mapping), ...tags.keys()])) {
                 if (tags.get(key) !== ref({ $ref: mapping[key] })) errors.add(name + ': incompatible subtype ' + key);
             }
-            continue;
+            if (contract.union) continue;
+            // Untagged readers use the declared slots. Subclasses may only append fields.
+            for (const subtype of Object.values(concreteSubtypes[name])) {
+                const layout = contracts[subtype];
+                if (!Array.isArray(layout) || contract.some((field, i) => JSON.stringify(field) !== JSON.stringify(layout[i])))
+                    errors.add(name + ': incompatible MessagePack slots in ' + models[subtype]);
+            }
         }
         const props = properties(schema);
         const fields = new Set(['$type']);

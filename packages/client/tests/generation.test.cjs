@@ -74,6 +74,36 @@ test('checks custom formatter fields even when no ordinary model references them
     assert.throws(check, /Money.scale: custom formatter differs/);
 });
 
+test('a concrete match cannot conceal an unsupported Swagger alternative', () => {
+    const { schemas, check } = inputs();
+    schemas.VariantResult.properties.purchasedByUser = { oneOf: [
+        { $ref: '#/components/schemas/VariantPurchaseInfo' },
+        { $ref: '#/components/schemas/FuturePurchaseInfo' },
+    ] };
+    assert.throws(check, /VariantResult.purchasedByUser: unsupported or duplicate Swagger subtype FuturePurchaseInfo/);
+});
+
+test('validate concrete subclasses, including inherited slots, appended fields and discriminator tags', () => {
+    const { schemas, generated, check } = inputs();
+    const base = '#/components/schemas/VariantPurchaseInfo';
+    const derived = '#/components/schemas/ExtendedPurchaseInfo';
+    schemas.VariantPurchaseInfo.discriminator = { mapping: { Base: base, Extended: derived } };
+    schemas.ExtendedPurchaseInfo = { allOf: [{ $ref: base }], properties: { language: { type: 'string' } } };
+    schemas.VariantResult.properties.purchasedByUser = { oneOf: [{ $ref: base }, { $ref: derived }] };
+    generated.names.ExtendedPurchaseInfo = '4';
+    generated.contracts[4] = [...generated.contracts[2], null, ['language', 'string']];
+    generated.concreteSubtypes = { VariantPurchaseInfo: { Base: '2', Extended: '4' } };
+    check();
+    schemas.ExtendedPurchaseInfo.properties.language.type = 'boolean';
+    assert.throws(check, /ExtendedPurchaseInfo.language: Swagger has boolean/);
+    schemas.ExtendedPurchaseInfo.properties.language.type = 'string';
+    generated.contracts[4].reverse();
+    assert.throws(check, /incompatible MessagePack slots in ExtendedPurchaseInfo/);
+    generated.contracts[4].reverse();
+    delete schemas.VariantPurchaseInfo.discriminator.mapping.Extended;
+    assert.throws(check, /incompatible subtype Extended/);
+});
+
 test('rejects subtype and inline enum drift', () => {
     const { schemas, generated, check } = inputs();
     generated.names.Kind = '4';

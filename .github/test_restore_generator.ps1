@@ -10,6 +10,16 @@ function Assert-True($Condition, [string] $Message) {
     if (-not $Condition) { throw "Assertion failed: $Message" }
 }
 
+function Wait-TestTimeout([double] $Seconds) {
+    # Fractional sleeps can return early. Simulate an expired timeout even when
+    # the native timeout argument was rounded down to the nearest millisecond.
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
+    $target = [Math]::Ceiling($Seconds * 1000) + 1
+    do {
+        Microsoft.PowerShell.Utility\Start-Sleep -Milliseconds ([int][Math]::Max(1, $target - $elapsed.ElapsedMilliseconds))
+    } while ($elapsed.ElapsedMilliseconds -lt $target)
+}
+
 function Test-Restore([string] $Scenario, [string] $Version = '1.2.3', [string] $WaitSeconds = '0', [string] $ErrorPattern = '', [int] $ExpectedCalls = 1) {
     $PSNativeCommandUseErrorActionPreference = $true
     $script:state = [pscustomobject]@{ Calls = [Collections.Generic.List[object]]::new(); Sleeps = [Collections.Generic.List[double]]::new() }
@@ -23,7 +33,7 @@ function Test-Restore([string] $Scenario, [string] $Version = '1.2.3', [string] 
             'retry' { if ($state.Calls.Count -eq 1) { $global:LASTEXITCODE = 7 } }
             'failure' { $global:LASTEXITCODE = 7 }
             'hang' {
-                Microsoft.PowerShell.Utility\Start-Sleep -Seconds ([double]::Parse($args[1].TrimEnd('s'), [Globalization.CultureInfo]::InvariantCulture))
+                Wait-TestTimeout ([double]::Parse($args[1].TrimEnd('s'), [Globalization.CultureInfo]::InvariantCulture))
                 $global:LASTEXITCODE = 124
             }
             'mismatch' { Set-Content $assetsPath '{"libraries":{"Relewise.Client/1.2.2":{}}}' }
@@ -36,7 +46,7 @@ function Test-Restore([string] $Scenario, [string] $Version = '1.2.3', [string] 
     function Start-Sleep {
         param([double] $Seconds)
         $state.Sleeps.Add($Seconds)
-        if ($Scenario -eq 'failure') { Microsoft.PowerShell.Utility\Start-Sleep -Seconds $Seconds }
+        if ($Scenario -eq 'failure') { Wait-TestTimeout $Seconds }
     }
     $failure = $null
     try { & $restoreScript -Version $Version -WaitSeconds $WaitSeconds }

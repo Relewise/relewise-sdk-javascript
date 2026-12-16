@@ -24,8 +24,8 @@ export class RetailMediaQueryBuilder {
         return {
             location: this.location,
             settings: {
-                selectedDisplayAdProperties: this.selectedDisplayAdProperties
-            }
+                selectedDisplayAdProperties: this.selectedDisplayAdProperties,
+            },
         };
     }
 }

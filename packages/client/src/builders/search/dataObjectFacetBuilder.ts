@@ -22,7 +22,7 @@ export class DataObjectFacetBuilder {
             take?: number 
         },
         facetSettings?: FacetSettings | ((facetSettingsBuilder: FacetSettingsBuilder) => void),
-        evaluationMode?: "And" | "Or"): this {
+        evaluationMode?: 'And' | 'Or'): this {
 
         const facetBuilder = new DataObjectFacetBuilder();
         if (builder) {
@@ -45,7 +45,7 @@ export class DataObjectFacetBuilder {
                 skip: filter?.skip,
             },
             settings: handleFacetSettings(facetSettings),
-            evaluationMode: evaluationMode
+            evaluationMode: evaluationMode,
         };
         this.facets.push(facet);
 
@@ -64,7 +64,7 @@ export class DataObjectFacetBuilder {
             key: key,
             selected: selectedValues,
             collectionFilterType: collectionFilterType,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -83,7 +83,7 @@ export class DataObjectFacetBuilder {
             key: key,
             selected: selectedValues,
             collectionFilterType: collectionFilterType,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -102,7 +102,7 @@ export class DataObjectFacetBuilder {
             key: key,
             selected: selectedValues,
             collectionFilterType: collectionFilterType,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -123,7 +123,7 @@ export class DataObjectFacetBuilder {
                 lowerBoundInclusive: lowerBound,
                 upperBoundInclusive: upperBound,
             },
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 

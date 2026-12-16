@@ -4,8 +4,9 @@ export class ProductHighlightingBuilder {
     private enabledState: boolean = true;
     private highlightable: ProductHighlightProps = {
         $type: 'Relewise.Client.Requests.Shared.Highlighting.ProductHighlightProps, Relewise.Client',
-        displayName: false
-    }; 
+        displayName: false,
+    };
+
     private limit: HighlightSettings2ProductProductHighlightPropsHighlightSettings2Limits = {};
     private shape: HighlightSettings2ProductProductHighlightPropsHighlightSettings2ResponseShape = {
     };
@@ -41,7 +42,7 @@ export class ProductHighlightingBuilder {
             enabled: this.enabledState,
             highlightable: this.highlightable,
             limit: this.limit,
-            shape: this.shape
+            shape: this.shape,
         };
     }
 }

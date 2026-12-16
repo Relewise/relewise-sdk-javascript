@@ -20,7 +20,7 @@ export class ProductSortingBuilder {
             order,
             key,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -36,7 +36,7 @@ export class ProductSortingBuilder {
             order,
             valueSelector: valueSelectorFactory.build(),
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -46,7 +46,7 @@ export class ProductSortingBuilder {
             $type: 'Relewise.Client.DataTypes.Search.Sorting.Product.ProductRelevanceSorting, Relewise.Client',
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -56,7 +56,7 @@ export class ProductSortingBuilder {
             $type: 'Relewise.Client.DataTypes.Search.Sorting.Product.ProductPopularitySorting, Relewise.Client',
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -73,7 +73,7 @@ export class ProductSortingBuilder {
             mode,
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -90,7 +90,7 @@ export class ProductSortingBuilder {
             mode,
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -102,7 +102,7 @@ export class ProductSortingBuilder {
             mode,
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }

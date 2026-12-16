@@ -140,7 +140,7 @@ export class FacetBuilder {
             assortmentFilterType: 'Or',
             assortmentSelectionStrategy: selectionStrategy,
             selected: selectedValues,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -153,7 +153,7 @@ export class FacetBuilder {
             field: 'VariantSpecification',
             key: key,
             selected: selectedValues,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -169,7 +169,7 @@ export class FacetBuilder {
             key: key,
             dataSelectionStrategy: selectionStrategy,
             selected: selected,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -198,7 +198,7 @@ export class FacetBuilder {
             expandedRangeSize: expandedRangeSize,
             selected: selectedValues?.map(x => ({ lowerBoundInclusive: x.lowerBound, upperBoundExclusive: x.upperBound })),
             dataSelectionStrategy: selectionStrategy,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -219,7 +219,7 @@ export class FacetBuilder {
             dataSelectionStrategy: selectionStrategy,
             selected: selectedValues,
             collectionFilterType: collectionFilterType,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -240,7 +240,7 @@ export class FacetBuilder {
             dataSelectionStrategy: selectionStrategy,
             selected: selectedValues,
             collectionFilterType: collectionFilterType,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -261,7 +261,7 @@ export class FacetBuilder {
             dataSelectionStrategy: selectionStrategy,
             selected: selectedValues,
             collectionFilterType: collectionFilterType,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -280,7 +280,7 @@ export class FacetBuilder {
             field: 'SalesPrice',
             selected: selected,
             priceSelectionStrategy,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -307,7 +307,7 @@ export class FacetBuilder {
             expandedRangeSize: expandedRangeSize,
             selected: selectedValues?.map(x => ({ lowerBoundInclusive: x.lowerBound, upperBoundExclusive: x.upperBound })),
             priceSelectionStrategy,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -326,7 +326,7 @@ export class FacetBuilder {
             field: 'ListPrice',
             selected: selected,
             priceSelectionStrategy,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -353,7 +353,7 @@ export class FacetBuilder {
             expandedRangeSize: expandedRangeSize,
             selected: selectedValues?.map(x => ({ lowerBoundInclusive: x.lowerBound, upperBoundExclusive: x.upperBound })),
             priceSelectionStrategy,
-            settings: handleFacetSettings(facetSettings)
+            settings: handleFacetSettings(facetSettings),
         };
         this.facets.push(facet);
 
@@ -370,7 +370,7 @@ export class FacetBuilder {
             take?: number
         },
         facetSettings?: FacetSettings | ((facetSettingsBuilder: FacetSettingsBuilder) => void),
-        evaluationMode?: "And" | "Or"): this {
+        evaluationMode?: 'And' | 'Or'): this {
 
         const facetBuilder = new DataObjectFacetBuilder();
         if (builder) {
@@ -394,7 +394,7 @@ export class FacetBuilder {
             dataSelectionStrategy: selectionStrategy,
             settings: handleFacetSettings(facetSettings),
             key: key,
-            evaluationMode: evaluationMode
+            evaluationMode: evaluationMode,
         };
         this.facets.push(facet);
 
@@ -527,7 +527,7 @@ export class FacetBuilder {
             take?: number
         },
         facetSettings?: FacetSettings | ((facetSettingsBuilder: FacetSettingsBuilder) => void),
-        evaluationMode?: "And" | "Or"): this {
+        evaluationMode?: 'And' | 'Or'): this {
 
         const facetBuilder = new DataObjectFacetBuilder();
         if (builder) {
@@ -550,7 +550,7 @@ export class FacetBuilder {
             },
             settings: handleFacetSettings(facetSettings),
             key: key,
-            evaluationMode: evaluationMode
+            evaluationMode: evaluationMode,
         };
         this.facets.push(facet);
 
@@ -664,7 +664,7 @@ export class FacetBuilder {
             take?: number
         },
         facetSettings?: FacetSettings | ((facetSettingsBuilder: FacetSettingsBuilder) => void),
-        evaluationMode?: "And" | "Or"): this {
+        evaluationMode?: 'And' | 'Or'): this {
 
         const facetBuilder = new DataObjectFacetBuilder();
         if (builder) {
@@ -687,7 +687,7 @@ export class FacetBuilder {
             },
             settings: handleFacetSettings(facetSettings),
             key: key,
-            evaluationMode: evaluationMode
+            evaluationMode: evaluationMode,
         };
         this.facets.push(facet);
 
@@ -707,7 +707,7 @@ export class FacetBuilder {
             : {
                 items: this.facets,
                 $type: 'Relewise.Client.DataTypes.Search.Facets.Queries.FacetQuery, Relewise.Client',
-            }
+            };
     }
 
     private mapSelectedDoubleRange(lowerBound: number | undefined | null, upperBound: number | undefined | null) {

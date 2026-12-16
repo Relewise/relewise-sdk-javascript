@@ -40,6 +40,7 @@ The repository is a multi-package TypeScript SDK. Follow this guide to keep chan
 ```powershell
 cd packages/client
 npm ci
+npm run lint
 npm run gen-api
 npm run build
 node --test tests/serialization.test.mjs
@@ -54,6 +55,7 @@ npm run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://api
 ```powershell
 cd packages/integrations
 npm ci
+npm run lint
 # The local development dependency links to the client built above.
 npm run build
 node tests/shared-client.cjs
@@ -67,6 +69,7 @@ npm run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://api
 ```powershell
 cd packages/code-analyzer
 npm ci
+npm run lint
 npm run codeAnalyzer -- '../client/tsconfig.json' '@relewise/client'
 npm run codeAnalyzer -- '../integrations/tsconfig.json' '@relewise/integrations'
 ```
@@ -74,7 +77,8 @@ npm run codeAnalyzer -- '../integrations/tsconfig.json' '@relewise/integrations'
 ## Validation Policy (CI-Aligned, Pragmatic)
 - For shared runtime or packaging changes, validate both SDKs. Follow the [checkout build and consumer checks](packages/client/dev.guide.md#building-from-a-checkout) to test the local packages together.
 - Required for normal code changes:
-  - Build and unit tests for each touched package.
+  - Run `npm run lint` for each touched package and all three when changing `packages/eslint.shared.js`. Each flat config loads its package's parser. Generated files under `src/**/generated/` and the client's `src/models/data-contracts.ts` are excluded.
+  - Run build and unit tests for each touched package that provides those scripts.
 - Integration tests:
   - Required when behavior/API contract changes are involved and credentials are available.
   - If credentials are unavailable, explicitly report integration tests as not run.
@@ -97,7 +101,7 @@ Core expectations from the skill:
 5. Keep each package lockfile updated.
 6. Resolve manageable compatibility fallout (types, build, test failures).
 7. Run script compatibility smoke checks before first commit (for `packages/client` tooling/script changes, run `npm --prefix .\packages\client run gen-api`).
-8. Run required validation (build + unit; integration tests conditional).
+8. Run required validation (lint, build and unit tests, with integration tests when configured).
 9. Delegate delivery to `$deliver-pr-with-trello` targeting `main`, unless the user limited scope.
 
 Notes:
@@ -116,7 +120,7 @@ Use `update-sdk` when the goal is updating generated client contracts/types from
 Each PR should include:
 - Scope: which package(s) changed and why.
 - Risk notes: behavior surface potentially impacted.
-- Validation results by command (build/tests, and integration-test status).
+- Validation results by command (lint, build, tests and integration-test status).
 - API generation note when relevant (`gen-api` run/not run and reason).
 
 ## Known Pitfalls

@@ -18,7 +18,7 @@ export class ProductCategorySearchBuilder extends SearchRequestBuilder implement
     };
 
     constructor(settings: Settings) {
-        super(settings)
+        super(settings);
     }
 
     /**

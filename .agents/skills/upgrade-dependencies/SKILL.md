@@ -199,6 +199,7 @@ For `packages/client`:
 # Required when client script/tooling dependencies changed:
 npm --prefix .\packages\client run gen-api
 # Then standard validation:
+npm --prefix .\packages\client run lint
 npm --prefix .\packages\client run build
 npm --prefix .\packages\client run build:types
 node --test ./packages/client/tests/serialization.test.mjs
@@ -207,6 +208,7 @@ npm --prefix .\packages\client test
 
 For `packages/integrations`:
 ```powershell
+npm --prefix .\packages\integrations run lint
 npm --prefix .\packages\integrations run build
 npm --prefix .\packages\integrations run build:types
 node ./packages/integrations/tests/shared-client.cjs
@@ -237,8 +239,8 @@ Include these details below the card link. Replace placeholders with actual resu
 
 ### Validation
 - Client serialization and packed SDK compatibility checks: <results>
-- `packages/client`: <build/test result or not touched>
-- `packages/integrations`: <build/test result or not touched>
+- `packages/client`: <lint/build/test result or not touched>
+- `packages/integrations`: <lint/build/test result or not touched>
 - `packages/code-analyzer`: <lint result or not touched>
 - `integration tests`: <result or not run>
 

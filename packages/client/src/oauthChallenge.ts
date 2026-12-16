@@ -1,4 +1,4 @@
-const tokenPattern = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+const tokenPattern = '[!#$%&\'*+.^_`|~0-9A-Za-z-]+';
 const challengeStartPattern = new RegExp(`^(${tokenPattern})(?:\\s+(.*))?$`);
 const parameterPattern = new RegExp(`^(${tokenPattern})\\s*=\\s*(?:\"((?:\\\\.|[^\"])*)\"|(${tokenPattern}))$`);
 

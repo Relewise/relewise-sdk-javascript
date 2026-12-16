@@ -15,7 +15,7 @@ export class ContentSortingBuilder {
             order,
             key,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -25,7 +25,7 @@ export class ContentSortingBuilder {
             $type: 'Relewise.Client.DataTypes.Search.Sorting.Content.ContentRelevanceSorting, Relewise.Client',
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -35,7 +35,7 @@ export class ContentSortingBuilder {
             $type: 'Relewise.Client.DataTypes.Search.Sorting.Content.ContentPopularitySorting, Relewise.Client',
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }
@@ -52,7 +52,7 @@ export class ContentSortingBuilder {
             mode,
             order,
             thenBy: this.thenBy(thenBy)?.value,
-        }
+        };
 
         this.value = sort;
     }

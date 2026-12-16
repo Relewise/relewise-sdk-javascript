@@ -6,7 +6,7 @@ export class SearchCollectionBuilder extends SearchRequestBuilder {
     private requests: (ProductSearchRequest | ContentSearchRequest | ProductCategorySearchRequest | SearchTermPredictionRequest)[] = [];
 
     constructor(settings?: Settings) {
-        super(settings)
+        super(settings);
     }
 
     public addRequest(request: ProductSearchRequest | ContentSearchRequest | ProductCategorySearchRequest  | SearchTermPredictionRequest): this {

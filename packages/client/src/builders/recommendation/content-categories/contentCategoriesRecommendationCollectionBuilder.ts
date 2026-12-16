@@ -55,6 +55,6 @@ export class ContentCategoriesRecommendationCollectionBuilder {
             requireDistinctCategoriesAcrossResults: this.distinctCategoriesAcrossResults,
             requests: this.requests,
             contextValues: this.configuredContextValues ?? undefined,
-        }
+        };
     }
 }

@@ -105,8 +105,10 @@ If unrelated files changed unexpectedly, stop and investigate before proceeding.
 ## Validation (Required)
 Run validation in `packages/client` and treat failures as blocking unless the user explicitly accepts known failures.
 
-1. Build:
+1. Lint handwritten sources and build. ESLint excludes the generated contracts.
+
 ```powershell
+npm --prefix .\packages\client run lint
 npm --prefix .\packages\client run build
 Push-Location ./packages/client
 try {
@@ -136,6 +138,7 @@ If secrets are unavailable, report integration tests as not run.
 ## Acceptance Criteria
 Treat the SDK update as successful only when:
 - `npm run gen-api` succeeds using the main Swagger URL
+- `npm --prefix .\packages\client run lint` succeeds
 - `npm --prefix .\packages\client run build` succeeds
 - `npm --prefix .\packages\client run build:types` succeeds
 - `npm --prefix .\packages\client test` succeeds
@@ -162,6 +165,7 @@ __TRELLO_CARD_URL__
 ## Validation
 - `npm run gen-api`: <result>
 - MessagePack regeneration, serialization tests and bundle sizes: <results and any release dependency>
+- `npm --prefix .\packages\client run lint`: <result>
 - `npm --prefix .\packages\client run build`: <result>
 - `npm --prefix .\packages\client run build:types`: <result>
 - `npm --prefix .\packages\client test`: <result>

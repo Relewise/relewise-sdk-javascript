@@ -1,5 +1,5 @@
-import { UserQuery } from "@relewise/client";
-import { CriteriaBuilder } from "./criteriaBuilder";
+import { UserQuery } from '@relewise/client';
+import { CriteriaBuilder } from './criteriaBuilder';
 
 export class UserQueryBuilder {
 
@@ -7,9 +7,9 @@ export class UserQueryBuilder {
 
     constructor() {
         this.userQuery = {
-            $type: "Relewise.Client.Requests.Queries.UserQuery, Relewise.Client",
-            criteria: []
-        }
+            $type: 'Relewise.Client.Requests.Queries.UserQuery, Relewise.Client',
+            criteria: [],
+        };
     }
 
     public criteria(criteria: (criteria: CriteriaBuilder) => void): this {

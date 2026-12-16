@@ -1,4 +1,4 @@
-import { UserQueryCriteria } from "@relewise/client";
+import { UserQueryCriteria } from '@relewise/client';
 
 export class CriteriaBuilder {
     
@@ -42,7 +42,7 @@ export class CriteriaBuilder {
         
         this.userQueryCriteria.identifiers = {
             ...this.userQueryCriteria.identifiers,
-            ...identifiers
+            ...identifiers,
         };
 
         return this;

@@ -18,7 +18,7 @@ export class FeedCompositionBuilder {
             rotationLimitPerRequest: null,
             type,
             count,
-            name
+            name,
         };
     }
 

@@ -12,11 +12,6 @@ Integrations 2.x requires `@relewise/client@^3.0.0`. Upgrade both packages toget
 [client serialization guide](https://github.com/Relewise/relewise-sdk-javascript/blob/main/packages/client/README.md#serialization)
 for JSON overrides, handling unknown properties and debugging.
 
-For writes, the default logs and omits unknown properties on typed objects. To reject the
+By default, MessagePack logs and omits unknown properties on typed objects. To reject the
 entire request before sending it, pass `{ messagePack: { unknownProperties: 'strict' } }`
 to the `Integrator` constructor. Custom data keys retain their original casing.
-
-Webpack 4 and similar bundlers that ignore package `exports` can still load both SDKs.
-Their browser-first configuration selects the standalone browser client, which embeds its own
-codec. For a smaller mixed bundle, prefer the `module` entry for both SDKs or use a bundler
-that supports `exports`.

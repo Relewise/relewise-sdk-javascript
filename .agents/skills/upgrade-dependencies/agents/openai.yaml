@@ -1,4 +1,4 @@
 interface:
   display_name: "Upgrade Dependencies"
-  short_description: "Upgrade dependencies with shared Trello delivery"
-  default_prompt: "Use $upgrade-dependencies to upgrade and validate dependencies, using $deliver-pr-with-trello for tracking and delivery."
+  short_description: "Upgrade and validate SDK dependencies"
+  default_prompt: "Use $upgrade-dependencies to refresh eligible npm dependencies and validate the affected SDK packages."

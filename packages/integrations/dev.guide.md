@@ -7,10 +7,8 @@ Build the sibling client and its declarations first. The shared guide covers
 
 ## Integration tests
 
-From `packages/integrations`, use the dedicated SDK sandbox or a local test server.
+Use a dedicated test dataset. These tests create, update and delete entities, and some data
+remains after the run. They run independently of the client tests.
 
-```sh
-npm run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://sandbox-api.relewise.com/
-```
-
-Integration fixtures use fixed `integrations-` IDs and remain between runs. Updates create missing entities and update existing ones. Administrative actions target only these fixtures. Only the delete test creates a uniquely named disposable product. Avoid overlapping local and CI runs on the shared dataset.
+Set `npm_config_DATASET_ID`, `npm_config_API_KEY` and `npm_config_SERVER_URL` in your environment
+for the test dataset. From `packages/integrations`, run `npm run integration-test`.

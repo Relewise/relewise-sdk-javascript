@@ -6,7 +6,7 @@ For usage documentation go to our [GitHub repository](https://github.com/Relewis
 
 ## Serialization
 
-The SDK uses MessagePack by default. Builders, request types and response objects work the same with JSON.
+The SDK uses MessagePack by default. JSON uses the same builders, request types and response objects.
 Set the shared default during application startup, or pass an override when constructing a client.
 
 ```ts
@@ -42,32 +42,15 @@ MessagePack options do not select the wire format.
 
 ### Compatibility
 
-The SDK never switches a MessagePack request to JSON. Unsupported operations, unsupported subtypes
-and invalid binary values still fail before dispatch. MessagePack requires `TextEncoder` and, for operations that read a response
-body, `TextDecoder`. Choose `'json'` explicitly if a proxy or runtime requires it. The SDK can still
-read a response labeled `application/json`. OAuth token requests and JSON problem details are
-independent of this setting.
-
-Deprecated properties remain supported. For example, `trackingNumber` fills a missing
-`orderNumber`. On requests where the old `channel` setter forwards to `user.channel`, the SDK
-honors it when it follows `user`, matching the API's JSON property order. Prefer `user.channel`
-for new code. Compact, braced and parenthesized GUIDs are sent in dashed form. These conversions
-leave ordinary strings and the caller's objects unchanged.
-
-MessagePack treats ISO timestamps without an offset as UTC in date-time fields such as `sinceUtc`.
-It preserves explicit offsets and accepts a period or comma before fractional seconds. Use `Z` or
-an explicit offset for consistent behavior with JSON. Calendar validation follows the JavaScript
-runtime. For example, February 29 in a non-leap year can roll over to March 1 or be rejected,
-depending on the browser. Ordinary string values are left unchanged.
-
-The MessagePack serializer rejects unparseable timestamps and missing or null `Boolean` and
-`Double` data values before sending the request.
-
-For browser builds, import the clients you use from `@relewise/client`. Bundlers can then remove
-unrelated MessagePack contracts. The standalone `dist/tracker.min.js` only includes tracking.
-Upgrade `@relewise/client` to 3.x before installing `@relewise/integrations` 2.x.
-Custom subclasses of `RelewiseClient` without a binary serializer default to JSON and reject
-an explicit MessagePack setting.
+- Upgrade to `@relewise/client` 3.x before installing `@relewise/integrations` 2.x.
+- MessagePack requires `TextEncoder` and, for reading response bodies, `TextDecoder`.
+  Choose JSON if your runtime or proxy requires it. If MessagePack encoding fails, the SDK
+  rejects the request before sending it and never retries it as JSON.
+- Use ISO 8601 timestamps with an explicit UTC offset or `Z`. MessagePack treats timestamps
+  without an offset as UTC in date-time fields such as `sinceUtc`.
+- Import only the clients you use so bundlers can remove unused code. For tracking alone,
+  the standalone script is `dist/tracker.min.js`.
+- Custom `RelewiseClient` subclasses without a binary serializer support JSON only.
 
 ## Debugging SDK requests
 

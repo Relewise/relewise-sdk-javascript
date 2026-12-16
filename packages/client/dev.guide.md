@@ -10,6 +10,9 @@ Run these commands from `packages/client`.
 
 ```sh
 npm ci
+npm run lint
+npm run gen-api -- --check
+node --test tests/generation.test.cjs
 npm run build
 npm run build:types
 npm test
@@ -21,6 +24,7 @@ From `packages/integrations`, use the sibling client linked by the development d
 
 ```sh
 npm ci
+npm run lint
 npm run build
 node tests/shared-client.cjs
 npm run build:types
@@ -31,24 +35,22 @@ From `packages/client/tests/compatibility`, run `npm ci` and `npm test`. These t
 two packed SDKs in independent projects. They exercise strict peer resolution, published exports,
 TypeScript consumers, browser and server bundles, and verify that the codec is included once.
 
-## Usage
+From `packages/code-analyzer`, run `npm ci`, `npm run lint` and `npm test` to verify the SDK documentation model.
 
-The following tasks are available for `npm run`:
+## Testing in a local app
 
-- `dev`: Run Rollup in watch mode to detect changes to files during development
-- `gen-api`: Validate Swagger and NuGet together, then generate both formats with .NET 11.
-- `gen-api -- --check`: Verify committed binary contracts and fixtures against their recorded version without contacting Swagger.
-- `build`: Run Rollup to build a production release distributable
-- `build:types`: Run Microsoft API Extractor to rollup a types declaration (`d.ts`) file 
-- `docs`: Run TypeDoc for TSDoc generated documentation in the "*docs/*" folder
-- `clean`: Remove all build artifacts
+Run `npm link` and `npm run dev` in the SDK package to rebuild on changes. In your app, run
+`npm link @relewise/client` or `npm link @relewise/integrations` and start the app as usual.
+Afterward, run `npm unlink --no-save <package-name>` in the app and `npm unlink -g <package-name>`
+to remove the global link. Restore the app's dependencies with its usual install command.
 
 ## Updating the binary contracts
 
 Run `npm run gen-api` from `packages/client` when updating the SDK or adding operations.
 It defaults to the production Swagger URL and latest stable Relewise.Client (`*`). Set
 `RelewiseClientVersion` to a stable version such as `1.2.3` for an exact match.
-CI verifies the recorded version so unrelated builds remain reproducible.
+`npm run gen-api -- --check` uses .NET 11 and the recorded NuGet version to verify binary contracts
+and fixtures without contacting Swagger. CI runs this check on every PR.
 
 For local testing with a trusted development certificate, use the API's live Swagger endpoint.
 The local `/public/swagger.json` is a static snapshot and can be stale.
@@ -58,15 +60,11 @@ SWAGGER_URL=https://localhost:5000/swagger/v1/swagger.json NODE_USE_SYSTEM_CA=1 
 ```
 
 A mismatch stops generation before any SDK outputs are replaced. Align the two sources and rerun.
-Check the generated public models, including the `UtilRequiredKeys` export.
-Commit `src/serialization/generated/` and `tests/unit-tests/messagepack.fixtures.json`. The generator
-follows the request and response types used by both packages. It separates tracking contracts
-so the standalone tracker can omit the other models and the response decoder.
-
-Swagger remains the source of the public TypeScript models. Run `npm run gen-api` and `npm test`
-to check property coverage. If a custom .NET formatter changes, update the matching code in
-`src/serialization/messagepack` and extend the .NET fixtures before publishing.
-Rebuild the client after regenerating contracts or changing the codec.
+Review and commit the Swagger models in `src/models/data-contracts.ts` (including `UtilRequiredKeys`),
+the MessagePack contracts in `src/serialization/generated/` and `tests/unit-tests/messagepack.fixtures.json`.
+The generator follows operations in both packages and isolates tracking so the standalone tracker
+can omit other models and the response decoder. If a custom .NET formatter changes, update
+`src/serialization/messagepack` and extend the .NET fixtures. Rebuild and run `npm test` to check coverage.
 
 ### Adding response fields
 
@@ -83,7 +81,7 @@ Regenerate both SDK contracts and verify the response with an older client befor
 ## Release order
 
 1. Complete PR review, confirm the required API contracts are deployed, and regenerate and test
-   binary contracts. Integrations 2.0.0 requires Client ^3.0.0. Publish the client first.
+   binary contracts. Integrations 2.0.0 requires Client ^3.0.0.
 2. Update the manifests and both lockfiles. Keep `file:../client` for local development.
    The published peer range must start at the first client that provides all required contracts.
    Refresh the integrations lockfile after a client version change with
@@ -103,41 +101,9 @@ Mark alpha, beta and rc versions as GitHub pre-releases. They publish under the 
 dist-tag. Stable releases publish under `latest` for that package. Before retrying a failed
 workflow, check whether the version already exists on npm.
 
-## Development
-
-**From the lib project**, issue the `npm link` (or `yarn link`) command:
-
-```
-npm link
-```
-
-Start Rollup in watch mode:
-
-```
-npm run dev
-```
-
-**From the app project**:
-
-Link to the lib project using the `npm link @relewise/client` (or `yarn link @relewise/client`) command
-
-Now, run your app via `npm start`.
-
-## Development Cleanup
-
-Once development completes, `unlink` both your library and test app projects.
-
-**From the app project**, unlink the library using `npm unlink @relewise/client` (or `yarn unlink @relewise/client`) command:
-
-**From the lib project**, issue the `npm unlink` (or `yarn unlink`) command:
-
-```
-npm unlink
-```
-
 ## Testing
 
-### Integrations
+### Client integration tests
 
 Use the dedicated JavaScript SDK sandbox dataset configured in `.github/workflows/unit-testing.yml`. Run these commands from `packages/client` with the same dataset and key:
 
@@ -152,7 +118,7 @@ The OAuth test deliberately replaces the first API request's bearer token with a
 
 Seeding creates missing base fixtures and updates existing ones through the public API. Keep fixtures and tracked behavior between runs; there is no teardown. Individual facet tests also update their existing fixed-ID fixtures. The seed step waits up to five minutes for initial indexing; individual tests search directly. Recommendation assertions remain unchanged; a newly populated dataset may need time for recommendation models to become available.
 
-The integrations package uses separate fixed IDs so its administrative actions cannot disable this catalog. CI serializes runs against the shared dataset. Avoid overlapping local and CI runs.
+[Integrations tests](../integrations/dev.guide.md#integration-tests) use separate IDs. CI serializes runs against the shared dataset. Avoid overlapping local and CI runs.
 
 ## Automated API contract updates
 

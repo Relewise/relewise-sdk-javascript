@@ -18,12 +18,10 @@ const tracker = new Tracker(datasetId, apiKey, { serialization: 'messagepack' })
 RelewiseClient.defaultSerialization = undefined;
 ```
 
-Each client keeps the format it selected at construction. The local option takes precedence over
-the default shared by clients using the same copy of the package. In a multi-tenant server, use
-the local option for tenant-specific settings. Resetting the shared default affects future clients.
-
-Client 3.x and Integrations 2.x share the serializer. Upgrade Client before upgrading Integrations.
-To migrate an app with a JSON-only proxy, set the shared default to `'json'` before constructing clients.
+At construction, each client uses its local options first, then shared defaults from the same
+package instance, then SDK defaults. Changes to shared defaults affect future clients only.
+Use local options for tenant-specific settings. For JSON-only proxies, set the shared default
+to `'json'` at startup.
 
 ### Unknown MessagePack properties
 
@@ -40,8 +38,9 @@ const tolerant = new Tracker(datasetId, apiKey, { messagePack: { unknownProperti
 RelewiseClient.defaultMessagePackOptions = undefined; // Restore warn for future clients.
 ```
 
-Each option is resolved when the client is constructed. Local values override shared values.
-Changing the shared defaults does not change existing clients or select the wire format.
+MessagePack options do not select the wire format.
+
+### Compatibility
 
 The SDK never switches a MessagePack request to JSON. Unsupported operations, unsupported subtypes
 and invalid binary values still fail before dispatch. MessagePack requires `TextEncoder` and, for operations that read a response
@@ -66,7 +65,7 @@ The MessagePack serializer rejects unparseable timestamps and missing or null `B
 
 For browser builds, import the clients you use from `@relewise/client`. Bundlers can then remove
 unrelated MessagePack contracts. The standalone `dist/tracker.min.js` only includes tracking.
-Use the matching `@relewise/integrations` release to enable binary updates and user queries.
+Upgrade `@relewise/client` to 3.x before installing `@relewise/integrations` 2.x.
 Custom subclasses of `RelewiseClient` without a binary serializer default to JSON and reject
 an explicit MessagePack setting.
 

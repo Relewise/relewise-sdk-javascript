@@ -7,18 +7,14 @@ For usage documentation go to our [GitHub repository](https://github.com/Relewis
 ## Serialization
 
 Integrations 2.x requires `@relewise/client@^3.0.0`. Upgrade both packages together.
-The SDK uses the client's `@relewise/client/serialization` entry internally.
+`Integrator` and `DataAccessor` use MessagePack by default. Install one copy of
+`@relewise/client` to share defaults across both packages. See the
+[client serialization guide](https://github.com/Relewise/relewise-sdk-javascript/blob/main/packages/client/README.md#serialization)
+for JSON overrides, handling unknown properties and debugging.
 
-For updates where omitting an extra property could lose data, pass `{ messagePack: { unknownProperties: 'strict' } }`
-to the Integrator constructor. This rejects the whole MessagePack request before dispatch.
-The default `'warn'` logs and drops extra properties. `'ignore'` drops them silently.
-Set `RelewiseClient.defaultMessagePackOptions = { unknownProperties: 'strict' }` before constructing
-clients to share a default. Local settings take precedence and JSON ignores both.
-Custom data keys retain their original casing in every mode.
-
-`Integrator` and `DataAccessor` use MessagePack by default. Set `RelewiseClient.defaultSerialization`
-at startup or pass `serialization` in the client options to override it. Install one shared copy
-of `@relewise/client` so all clients see the same default.
+For writes, the default logs and omits unknown properties on typed objects. To reject the
+entire request before sending it, pass `{ messagePack: { unknownProperties: 'strict' } }`
+to the `Integrator` constructor. Custom data keys retain their original casing.
 
 Webpack 4 and similar bundlers that ignore package `exports` can still load both SDKs.
 Their browser-first configuration selects the standalone browser client, which embeds its own

@@ -10,7 +10,7 @@ using Relewise.Client.Responses.Search;
 
 internal static class Fixtures
 {
-    internal static void Write(JsonSerializerSettings settings, string path)
+    internal static void Write(JsonSerializerSettings settings, string path, Dictionary<string, string> modelNames)
     {
         settings.TypeNameHandling = TypeNameHandling.Auto;
         settings.Converters.Add(new StringEnumConverter());
@@ -63,6 +63,8 @@ internal static class Fixtures
             }}
             """, settings)!;
         var fixtures = new {
+            modelNames,
+            dataValueTags = Enum.GetValues<DataValue.DataValueTypes>().ToDictionary(t => t.ToString(), t => (byte)t),
             search = Convert.ToBase64String(MessagePackSerializer.Serialize(request)),
             order = Convert.ToBase64String(MessagePackSerializer.Serialize(order)),
             response = Convert.ToBase64String(MessagePackSerializer.Serialize(response)),

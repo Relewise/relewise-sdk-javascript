@@ -6,9 +6,10 @@ import {
 } from '../../src';
 import { decode, encode } from '../../src/serialization/messagepack/codec';
 import { RequestWriter } from '../../src/serialization/messagepack/writer';
-import { search, tracking, recommendations, modelNames } from '../../src/serialization/generated/contracts';
+import { search, tracking, recommendations } from '../../src/serialization/generated/contracts';
 
 const fixtures = require('./messagepack.fixtures.json');
+const modelNames: Record<string, string> = fixtures.modelNames;
 const settings = { language: 'en', currency: 'DKK', displayedAtLocation: 'test', user: UserFactory.anonymous() };
 const request = new ProductSearchBuilder(settings).filters(f => f.addProductIdFilter(['A', 'B'])).build();
 const binary = 'application/x-msgpack';

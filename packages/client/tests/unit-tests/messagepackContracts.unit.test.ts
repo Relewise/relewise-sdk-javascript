@@ -1,8 +1,13 @@
 import { integrations } from '../../src/serialization/generated/integrations';
 import ts from 'typescript';
-import { search, tracking, recommendations, modelNames, dataValueTags } from '../../src/serialization/generated/contracts';
+import { search, tracking, recommendations } from '../../src/serialization/generated/contracts';
 import { decode, encode } from '../../src/serialization/messagepack/codec';
 import { RequestWriter } from '../../src/serialization/messagepack/writer';
+
+const { modelNames, dataValueTags }: {
+    modelNames: Record<string, string>;
+    dataValueTags: Record<string, number>;
+} = require('./messagepack.fixtures.json');
 
 // Use non-default values so a missing field cannot pass by returning its constructor default.
 const deprecatedValues: Record<string, unknown> = {

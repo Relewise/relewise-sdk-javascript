@@ -30,6 +30,8 @@ jobs:
           node-version: ${{ env.node-version }}
       - run: npm ci
       - run: npm run lint
+      - name: Verify the SDK documentation model
+        run: npm test
 
   test-sdk:
     runs-on: ubuntu-latest
@@ -101,11 +103,6 @@ jobs:
         name: Build
       - run: node tests/shared-client.cjs
         name: Check shared client configuration in the published bundle
-      - name: Verify the SDK documentation model
-        working-directory: ./packages/code-analyzer
-        run: |
-          npm ci
-          npm test
       - name: Test packed SDKs in independent consumer projects
         run: |
           npm run build:types

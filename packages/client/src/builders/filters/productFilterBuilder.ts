@@ -188,7 +188,7 @@ export class ProductFilterBuilder extends FilterBuilderBase<ProductFilterBuilder
             },
             negated: negated,
             settings: internalSettingsBuilder.build(),
-            includeDisabled: options?.includeDisabled ?? false
+            includeDisabled: options?.includeDisabled ?? false,
         };
 
         this.filters.push(filter);

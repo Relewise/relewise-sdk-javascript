@@ -20,7 +20,7 @@ export class ContentSearchBuilder extends SearchRequestBuilder implements Search
     };
 
     constructor(settings: Settings) {
-        super(settings)
+        super(settings);
     }
 
     public setContentProperties(contentProperties: Partial<SelectedContentPropertiesSettings>): this {

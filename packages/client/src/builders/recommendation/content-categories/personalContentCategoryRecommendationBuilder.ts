@@ -5,7 +5,7 @@ import { ContentCategoriesRecommendationBuilder } from './contentCategoriesRecom
 import { ContentCategorySettingsRecommendationBuilder } from './contentCategorySettingsRecommendationBuilder';
 
 export class PersonalContentCategoryRecommendationBuilder extends ContentCategorySettingsRecommendationBuilder implements ContentCategoriesRecommendationBuilder<PersonalContentCategoryRecommendationRequest> {
-    private since: number = DefaultSinceMinutesAgo
+    private since: number = DefaultSinceMinutesAgo;
     private weights: ContentCategoryRecommendationWeights = { categoryViews: 1.0, contentViews: 1.0 };
 
     constructor(

@@ -14,7 +14,7 @@ export class FeedRecommendationInitializationBuilder extends RecommendationReque
             configurationKey: configurationKey,
             compositions: [],
             allowProductsCurrentlyInCart: false,
-            recommendVariant: false
+            recommendVariant: false,
         };
     }
 

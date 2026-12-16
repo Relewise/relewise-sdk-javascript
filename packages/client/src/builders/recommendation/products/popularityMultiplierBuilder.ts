@@ -7,7 +7,7 @@ export class PopularityMultiplierBuilder {
         const dataKeyPopularityMultiplierSelector: PopularityMultiplierSelector = {
             $type: 'Relewise.Client.Requests.PopularityMultiplierSelectors.DataKeyPopularityMultiplierSelector, Relewise.Client',
             ...selector,
-        }
+        };
 
         this.popularityMultiplierSelector = dataKeyPopularityMultiplierSelector;
         return this;

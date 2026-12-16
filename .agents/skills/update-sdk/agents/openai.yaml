@@ -1,4 +1,4 @@
 interface:
   display_name: "Update SDK"
-  short_description: "Regenerate and validate SDK contracts"
-  default_prompt: "Use $update-sdk to regenerate the client models and MessagePack contracts from Swagger and validate both packages."
+  short_description: "Swagger-driven client SDK refresh flow"
+  default_prompt: "Use $update-sdk to regenerate the client models and MessagePack contracts from production Swagger and Relewise.Client, validate both SDKs, and open a Trello-linked PR."

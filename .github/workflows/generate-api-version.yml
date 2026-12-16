@@ -3,6 +3,10 @@ name: Generate API Version
 on:
   workflow_call:
     inputs:
+      api-version:
+        description: Published Relewise.Client version (optional metadata, generation uses current Swagger)
+        required: false
+        type: string
       trello-card-url:
         description: Trello card URL
         required: true
@@ -15,6 +19,10 @@ on:
         required: false
   workflow_dispatch:
     inputs:
+      api-version:
+        description: Published Relewise.Client version (optional metadata, generation uses current Swagger)
+        required: false
+        type: string
       trello-card-url:
         description: Trello card URL
         required: true

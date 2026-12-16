@@ -6,9 +6,16 @@ import { OAuthClientCredentials, OAuthTokenProvider } from './oauthTokenProvider
 
 export type SerializationFormat = 'json' | 'messagepack';
 
+export interface MessagePackOptions {
+    /** Extra fields are logged and omitted by default. Strict rejects the request. */
+    unknownProperties?: 'warn' | 'strict' | 'ignore';
+}
+
 export interface RelewiseClientOptions {
     /** Overrides the shared serialization default for this client. */
     serialization?: SerializationFormat;
+    /** Overrides shared MessagePack settings for this client. JSON ignores these options. */
+    messagePack?: MessagePackOptions;
     serverUrl?: string;
     // Node's fetch types do not consistently expose the DOM RequestCache alias.
     cache?: 'default' | 'force-cache' | 'no-cache' | 'no-store' | 'only-if-cached' | 'reload';
@@ -65,6 +72,7 @@ function isValidOAuthServerUrl(serverUrl: string): boolean {
 
 // A static data property would be shadowed on assignment through Tracker, Searcher, etc.
 let defaultSerialization: SerializationFormat | undefined;
+let defaultMessagePackOptions: MessagePackOptions | undefined;
 
 export abstract class RelewiseClient {
     /** Set RelewiseClient.defaultSerialization for subsequently constructed clients. Set to undefined to restore MessagePack. */
@@ -74,6 +82,15 @@ export abstract class RelewiseClient {
 
     public static set defaultSerialization(value: SerializationFormat | undefined) {
         defaultSerialization = value;
+    }
+
+    /** Shared defaults for subsequently constructed MessagePack clients. Reset with undefined. */
+    public static get defaultMessagePackOptions(): MessagePackOptions | undefined {
+        return defaultMessagePackOptions;
+    }
+
+    public static set defaultMessagePackOptions(value: MessagePackOptions | undefined) {
+        defaultMessagePackOptions = value;
     }
 
     /** Log SDK payloads to the console. 'session' keeps debugging enabled across page reloads. */
@@ -87,6 +104,7 @@ export abstract class RelewiseClient {
     }
 
     private readonly serialization?: SerializationFormat;
+    private readonly unknownProperties: MessagePackOptions['unknownProperties'];
     protected readonly messagePackSerializer: Serializer = json;
     protected readonly datasetId: string;
     protected readonly apiKey: string;
@@ -102,6 +120,7 @@ export abstract class RelewiseClient {
 
         this.datasetId = datasetId;
         this.serialization = options?.serialization ?? defaultSerialization;
+        this.unknownProperties = options?.messagePack?.unknownProperties || defaultMessagePackOptions?.unknownProperties;
         this.apiKey = typeof credentials === 'string' ? credentials : '';
 
         if (typeof credentials === 'string') {
@@ -129,7 +148,7 @@ export abstract class RelewiseClient {
         // Legacy subclasses without binary contracts default to JSON. An explicit choice always wins.
         const serializer = this.serialization === 'json' ? json : this.messagePackSerializer;
         if (serializer === json && this.serialization === 'messagepack') unsupported(name);
-        const body = serializer.serialize(name, data);
+        const body = serializer.serialize(name, data, this.unknownProperties);
         const debug = debugState.enabled ? startDebug(name, data, body, serializer.contentType) : undefined;
         let response: Response | undefined;
 

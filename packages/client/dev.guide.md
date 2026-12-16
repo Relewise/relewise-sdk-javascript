@@ -36,9 +36,8 @@ TypeScript consumers, browser and server bundles, and verify that the codec is i
 The following tasks are available for `npm run`:
 
 - `dev`: Run Rollup in watch mode to detect changes to files during development
-- `gen-api`: Refresh TypeScript models from live Swagger during an intentional API update.
-  CI tests the checked-in models and releases build from those same files in the release tag.
-- `gen-messagepack`: Generate the binary contracts and cross-language test fixtures using the .NET 11 SDK.
+- `gen-api`: Validate Swagger and NuGet together, then generate both formats with .NET 11.
+- `gen-api -- --check`: Verify committed binary contracts and fixtures against their recorded version without contacting Swagger.
 - `build`: Run Rollup to build a production release distributable
 - `build:types`: Run Microsoft API Extractor to rollup a types declaration (`d.ts`) file 
 - `docs`: Run TypeDoc for TSDoc generated documentation in the "*docs/*" folder
@@ -46,8 +45,20 @@ The following tasks are available for `npm run`:
 
 ## Updating the binary contracts
 
-Run `npm run gen-messagepack` from `packages/client` after updating the pinned Relewise.Client
-version in `tools/MessagePackGenerator/MessagePackGenerator.csproj` or adding SDK operations.
+Run `npm run gen-api` from `packages/client` when updating the SDK or adding operations.
+It defaults to the production Swagger URL and latest stable Relewise.Client (`*`). Set
+`RelewiseClientVersion` to a stable version such as `1.2.3` for an exact match.
+CI verifies the recorded version so unrelated builds remain reproducible.
+
+For local testing with a trusted development certificate, use the API's live Swagger endpoint.
+The local `/public/swagger.json` is a static snapshot and can be stale.
+
+```sh
+SWAGGER_URL=https://localhost:5000/swagger/v1/swagger.json NODE_USE_SYSTEM_CA=1 npm run gen-api
+```
+
+A mismatch stops generation before any SDK outputs are replaced. Align the two sources and rerun.
+Check the generated public models, including the `UtilRequiredKeys` export.
 Commit `src/serialization/generated/` and `tests/unit-tests/messagepack.fixtures.json`. The generator
 follows the request and response types used by both packages. It separates tracking contracts
 so the standalone tracker can omit the other models and the response decoder.
@@ -72,10 +83,7 @@ Regenerate both SDK contracts and verify the response with an older client befor
 ## Release order
 
 1. Complete PR review, confirm the required API contracts are deployed, and regenerate and test
-   the binary contracts. Agree on both SDK versions and the integrations client peer range.
-   The `-dev.0` versions are local placeholders and cannot be published by this workflow.
-   A prerelease must be explicitly allowed by the peer range. Published clients through 2.30.0
-   lack the serialization entry point. A new integrations release needs a matching client.
+   binary contracts. Integrations 2.0.0 requires Client ^3.0.0. Publish the client first.
 2. Update the manifests and both lockfiles. Keep `file:../client` for local development.
    The published peer range must start at the first client that provides all required contracts.
    Refresh the integrations lockfile after a client version change with
@@ -148,13 +156,15 @@ The integrations package uses separate fixed IDs so its administrative actions c
 
 ## Automated API contract updates
 
-Run **Generate API Version** in GitHub Actions with a `trello-card-url`. The workflow checks out `main`, runs the client's `gen-api` script against `https://api.relewise.com/public/swagger.json`, and opens a PR only when generated models change. It increments the client minor version, refreshes both lockfiles, builds the SDK and declarations, and runs unit tests before pushing. The Trello link is the first line of the PR description; reviewers match the Java SDK workflow. Merging the PR does not publish a release.
-
-Unlike the Java generator's exact NuGet package input, this workflow uses the currently published Swagger contracts. It cannot select a historical API version.
+Run **Generate API Version** with a `trello-card-url` and an exact stable `api-version`.
+The API repository passes both. The workflow waits for the specified NuGet release, runs
+`npm run gen-api` against production Swagger and stops if the two sources disagree.
+For generated changes beyond version metadata, it bumps the client minor version, refreshes
+both lockfiles, builds, tests and opens a PR. Merging does not publish a release.
 
 Repository configuration:
 
 - Set `SDK_UPDATE_TOKEN` to a token with contents and pull request write access to `Relewise/relewise-sdk-javascript`. Without it, the workflow uses `GITHUB_TOKEN`; repository settings must allow Actions to create pull requests. Use `SDK_UPDATE_TOKEN` when generated PRs must trigger the normal CI workflows automatically.
 - Set `INTEGRATION_TESTS_DATASET_API_KEY` for the dedicated JavaScript SDK sandbox dataset. The dataset ID and server URL are hardcoded in the workflow to match `unit-testing.yml`; no dataset repository variable is required. The workflow shares CI's concurrency group and seeds persistent fixtures before integration tests. Without the key, integration tests are explicitly reported as not run.
 
-The workflow also supports `workflow_call` for release orchestration. Pass `trello-card-url`, grant `contents: write` and `pull-requests: write`, and pass the optional secrets explicitly or use `secrets: inherit`. Cross-repository callers need `SDK_UPDATE_TOKEN` with access to the target JavaScript repository. GitHub concurrency groups are scoped to the caller repository, so cross-repository orchestration should dispatch this workflow in the JavaScript repository to share its CI dataset lock.
+The workflow also supports `workflow_call` for release orchestration. Pass `api-version` and `trello-card-url`, grant `contents: write` and `pull-requests: write`, and pass the optional secrets explicitly or use `secrets: inherit`. Cross-repository callers need `SDK_UPDATE_TOKEN` with access to the target JavaScript repository. GitHub concurrency groups are scoped to the caller repository, so cross-repository orchestration should dispatch this workflow in the JavaScript repository to share its CI dataset lock.

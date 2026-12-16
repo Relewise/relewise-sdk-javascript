@@ -31,7 +31,7 @@ The repository is a multi-package TypeScript SDK. Follow this guide to keep chan
 - Treat generated files as generated. In particular:
   - `packages/client/src/models/data-contracts.ts` is generated from Swagger.
   - Use `npm run gen-api` in `packages/client` when API contract regeneration is required.
-  - `npm run gen-messagepack` in `packages/client` uses .NET 11 and the pinned Relewise.Client to regenerate the serializer contracts and client test fixtures. Swagger generation alone cannot update binary contracts.
+  - `npm run gen-api` requires .NET 11. It validates Swagger against the latest stable Relewise.Client (`*`) or an exact stable `RelewiseClientVersion` such as `1.2.3`, then updates both formats and the fixtures. Use `SWAGGER_URL` for local tests only. Resolve any mismatch at the source without adding exceptions.
 - Avoid manual edits that conflict with generation/build outputs unless the change is intentionally part of that pipeline.
 
 ## Runbook

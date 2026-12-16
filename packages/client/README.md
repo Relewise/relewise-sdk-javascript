@@ -22,15 +22,32 @@ Each client keeps the format it selected at construction. The local option takes
 the default shared by clients using the same copy of the package. In a multi-tenant server, use
 the local option for tenant-specific settings. Resetting the shared default affects future clients.
 
-The SDK never switches a MessagePack request to JSON. An unsupported operation, field or subtype
-fails before dispatch. MessagePack requires `TextEncoder` and, for operations that read a response
+Client 3.x and Integrations 2.x share the serializer. Upgrade Client before upgrading Integrations.
+To migrate an app with a JSON-only proxy, set the shared default to `'json'` before constructing clients.
+
+### Unknown MessagePack properties
+
+Use `messagePack.unknownProperties` in the constructor to control extra fields on typed objects.
+The default `'warn'` omits them and calls `console.error` once per distinct field label per request.
+Use `'strict'` to reject the whole request before dispatch or `'ignore'` to omit them silently.
+For writes, prefer strict mode if dropping a misspelled field could cause data loss.
+Case-sensitive dictionary keys (including customer data) are preserved. JSON behavior is unchanged.
+
+```ts
+RelewiseClient.defaultMessagePackOptions = { unknownProperties: 'strict' };
+const checked = new Searcher(datasetId, apiKey);
+const tolerant = new Tracker(datasetId, apiKey, { messagePack: { unknownProperties: 'ignore' } });
+RelewiseClient.defaultMessagePackOptions = undefined; // Restore warn for future clients.
+```
+
+Each option is resolved when the client is constructed. Local values override shared values.
+Changing the shared defaults does not change existing clients or select the wire format.
+
+The SDK never switches a MessagePack request to JSON. Unsupported operations, unsupported subtypes
+and invalid binary values still fail before dispatch. MessagePack requires `TextEncoder` and, for operations that read a response
 body, `TextDecoder`. Choose `'json'` explicitly if a proxy or runtime requires it. The SDK can still
 read a response labeled `application/json`. OAuth token requests and JSON problem details are
 independent of this setting.
-
-Relewise.Client 1.333.0 lacks MessagePack result tags for content and product-category data
-object facets. With these contracts, select JSON explicitly for searches or batches using either
-facet until the SDK is generated with both result tags.
 
 Deprecated properties remain supported. For example, `trackingNumber` fills a missing
 `orderNumber`. On requests where the old `channel` setter forwards to `user.channel`, the SDK

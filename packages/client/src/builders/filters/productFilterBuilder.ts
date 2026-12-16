@@ -617,7 +617,7 @@ export class ProductFilterBuilder extends FilterBuilderBase<ProductFilterBuilder
      * @param options - Optional settings for the filter.
      * @returns The ProductFilterBuilder instance for chaining.
      */
-    public addProductRecentlyPurchasedByCompanyFilter(sinceMinutesAgo: number, companyIds: string | string[], negated: boolean = false, options?: FilterOptions): this {
+    public addProductRecentlyPurchasedByCompanyFilter(sinceMinutesAgo: number, companyIds: string | string[], negated: boolean = false, options?: FilterOptions & { matchByVariant?: boolean }): this {
         const companies: string[] = Array.isArray(companyIds)
             ? companyIds
             : [companyIds];
@@ -627,6 +627,7 @@ export class ProductFilterBuilder extends FilterBuilderBase<ProductFilterBuilder
 
         const filter: ProductRecentlyPurchasedByCompanyFilter = {
             $type: 'Relewise.Client.Requests.Filters.ProductRecentlyPurchasedByCompanyFilter, Relewise.Client',
+            matchByVariant: options?.matchByVariant ?? false,
             companyIds: companies,
             sinceMinutesAgo: sinceMinutesAgo,
             negated: negated,
@@ -644,12 +645,13 @@ export class ProductFilterBuilder extends FilterBuilderBase<ProductFilterBuilder
      * @param options - Optional settings for the filter.
      * @returns The ProductFilterBuilder instance for chaining.
      */
-    public addProductRecentlyPurchasedByUserCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions): this {
+    public addProductRecentlyPurchasedByUserCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions & { matchByVariant?: boolean }): this {
         const internalSettingsBuilder = new FilterSettingsBuilder();
         options?.filterSettings?.(internalSettingsBuilder);
 
         const filter: ProductRecentlyPurchasedByUserCompanyFilter = {
             $type: 'Relewise.Client.Requests.Filters.ProductRecentlyPurchasedByUserCompanyFilter, Relewise.Client',
+            matchByVariant: options?.matchByVariant ?? false,
             sinceMinutesAgo: sinceMinutesAgo,
             negated: negated,
             settings: internalSettingsBuilder.build(),
@@ -666,12 +668,13 @@ export class ProductFilterBuilder extends FilterBuilderBase<ProductFilterBuilder
      * @param options - Optional settings for the filter.
      * @returns The ProductFilterBuilder instance for chaining.
      */
-    public addProductRecentlyPurchasedByUserParentCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions): this {
+    public addProductRecentlyPurchasedByUserParentCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions & { matchByVariant?: boolean }): this {
         const internalSettingsBuilder = new FilterSettingsBuilder();
         options?.filterSettings?.(internalSettingsBuilder);
 
         const filter: ProductRecentlyPurchasedByUserParentCompanyFilter = {
             $type: 'Relewise.Client.Requests.Filters.ProductRecentlyPurchasedByUserParentCompanyFilter, Relewise.Client',
+            matchByVariant: options?.matchByVariant ?? false,
             sinceMinutesAgo: sinceMinutesAgo,
             negated: negated,
             settings: internalSettingsBuilder.build(),

@@ -24,6 +24,9 @@ export default [
 
     // Both npm entries import the same codec chunk. Keep the legacy CDN files above standalone.
     {
+        // Both entry points ship in @relewise/client. Keep serialization/package.json in sync
+        // with the serialization outputs so older tools that ignore the root exports map
+        // can resolve @relewise/client/serialization.
         input: { client: 'src/index.ts', serialization: 'src/serialization/integration.ts' },
         output: [
             {

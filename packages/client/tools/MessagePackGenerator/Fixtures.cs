@@ -10,7 +10,7 @@ using Relewise.Client.Responses.Search;
 
 internal static class Fixtures
 {
-    internal static void Write(JsonSerializerSettings settings)
+    internal static void Write(JsonSerializerSettings settings, string path)
     {
         settings.TypeNameHandling = TypeNameHandling.Auto;
         settings.Converters.Add(new StringEnumConverter());
@@ -78,6 +78,6 @@ internal static class Fixtures
             expectedUsers = users
         };
         var json = JsonConvert.SerializeObject(fixtures, Formatting.Indented, settings).ReplaceLineEndings("\n");
-        File.WriteAllText("tests/unit-tests/messagepack.fixtures.json", json + "\n");
+        File.WriteAllText(path, json + "\n");
     }
 }

@@ -847,7 +847,7 @@ export class FilterBuilder {
      * @param options - Optional settings for the filter.
      * @returns The FilterBuilder instance for chaining.
      */
-    public addProductRecentlyPurchasedByCompanyFilter(sinceMinutesAgo: number, companyIds: string | string[], negated: boolean = false, options?: FilterOptions): this {
+    public addProductRecentlyPurchasedByCompanyFilter(sinceMinutesAgo: number, companyIds: string | string[], negated: boolean = false, options?: FilterOptions & { matchByVariant?: boolean }): this {
         this.productFilterBuilder.addProductRecentlyPurchasedByCompanyFilter(sinceMinutesAgo, companyIds, negated, options);
         return this;
     }
@@ -859,7 +859,7 @@ export class FilterBuilder {
      * @param options - Optional settings for the filter.
      * @returns The FilterBuilder instance for chaining.
      */
-    public addProductRecentlyPurchasedByUserCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions): this {
+    public addProductRecentlyPurchasedByUserCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions & { matchByVariant?: boolean }): this {
         this.productFilterBuilder.addProductRecentlyPurchasedByUserCompanyFilter(sinceMinutesAgo, negated, options);
         return this;
     }
@@ -871,7 +871,7 @@ export class FilterBuilder {
      * @param options - Optional settings for the filter.
      * @returns The FilterBuilder instance for chaining.
      */
-    public addProductRecentlyPurchasedByUserParentCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions): this {
+    public addProductRecentlyPurchasedByUserParentCompanyFilter(sinceMinutesAgo: number, negated: boolean = false, options?: FilterOptions & { matchByVariant?: boolean }): this {
         this.productFilterBuilder.addProductRecentlyPurchasedByUserParentCompanyFilter(sinceMinutesAgo, negated, options);
         return this;
     }

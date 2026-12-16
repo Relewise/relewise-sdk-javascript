@@ -27,11 +27,12 @@ function decimal(value: number) {
     return String(value);
 }
 
-// Custom formatters have fixed layouts. Reject extensions before they can be silently discarded.
-function checkFields(value: Record<string, unknown>, type: string, names: string[]) {
+// Apply the same policy to extra properties on fixed-layout custom formatters.
+function checkFields(writer: Writer, value: Record<string, unknown>, type: string, names: string[]) {
+    if (typeof value !== 'object' || !value || Array.isArray(value)) unsupported(type);
     for (const key of Object.keys(value)) {
         if (key !== '$type' && !names.includes(key) && value[key] !== undefined) {
-            unsupported(type + '.' + key);
+            writer.unknownProperty(type + '.' + key);
         }
     }
 }
@@ -66,13 +67,13 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
         case 'decimal': return writer.string(decimal(value));
         case 'date': return writer.date(value);
         case 'Money':
-            checkFields(value, type, ['amount', 'currency']);
-            checkFields(value.currency, 'Currency', ['value']);
+            checkFields(writer, value, type, ['amount', 'currency']);
+            checkFields(writer, value.currency, 'Currency', ['value']);
             writer.array(2);
             writer.string(decimal(value.amount));
             return writer.string(value.currency.value);
         case 'DataValue': {
-            checkFields(value, type, ['type', 'value', 'isCollection']);
+            checkFields(writer, value, type, ['type', 'value', 'isCollection']);
             const tag = dataNames.indexOf(value.type);
             if (tag < 0) unsupported('DataValue.type');
             const payload = dataTypes[value.type];
@@ -80,7 +81,7 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
             // DataValueFormatter reads these two scalars directly and cannot read nil.
             if (data == null && (payload === 'bool' || payload === 'double')) unsupported(value.type + '.value');
             if (payload.startsWith('[]') && data != null && !Array.isArray(data)) {
-                checkFields(data, value.type, ['$values']);
+                checkFields(writer, data, value.type, ['$values']);
                 data = data.$values;
                 if (!Array.isArray(data)) unsupported(value.type + '.value');
             }
@@ -126,7 +127,7 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
         }
         const keys = Object.keys(value);
         for (const key of keys) {
-            if (!names.has(key) && value[key] !== undefined) unsupported(key);
+            if (!names.has(key) && value[key] !== undefined) writer.unknownProperty(key);
         }
         // The binary order is always User, Channel, SubChannel. With legacy JSON setters a
         // preceding channel can be absent on User, or gain its subChannel only on first access.
@@ -145,14 +146,14 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
                 writer.byte(0xc0);
                 continue;
             }
-            const [name, fieldType, defaultValue, alias] = field;
-            let item = value[name];
+            const alias = field[3];
+            let item = value[field[0]];
             if (alias === 'trackingNumber' && item == null) item = value.trackingNumber;
             // Newtonsoft ignores nulls and the old Channel setter only sees an already populated User.
             if (alias === 'channel' && item && value.channel != null && keys.indexOf('user') < keys.indexOf('channel')) {
                 item = { ...item, channel: mergeChannel(item.channel, value.channel, depth + 2) };
             }
-            write(contracts, writer, fieldType, item ?? defaultValue, depth + 1);
+            write(contracts, writer, field[1], item ?? field[2], depth + 1);
         }
     } else if ('union' in contract) {
         write(contracts, writer, writer.union(contract, value.$type), value, depth + 1);
@@ -217,9 +218,15 @@ function read(contracts: Contracts, reader: Reader, type: string, depth: number)
     if (type.startsWith('{}')) {
         const count = reader.map();
         const itemType = type.slice(2);
-        const entries: [string, unknown][] = [];
-        for (let i = 0; i < count; i++) entries.push([reader.string(), read(contracts, reader, itemType, depth + 1)]);
-        return Object.fromEntries(entries);
+        const result: Record<string, unknown> = {};
+        for (let i = 0; i < count; i++) {
+            const key = reader.string();
+            const value = read(contracts, reader, itemType, depth + 1);
+            // Preserve a literal __proto__ key without invoking the inherited setter.
+            if (key === '__proto__') Object.defineProperty(result, key, { value, enumerable: true, writable: true, configurable: true });
+            else result[key] = value;
+        }
+        return result;
     }
     if (type.startsWith('pair:')) {
         if (reader.array() !== 2) throw new Error('Invalid key/value pair.');
@@ -231,14 +238,14 @@ function read(contracts: Contracts, reader: Reader, type: string, depth: number)
         const count = reader.array();
         const result: Record<string, unknown> = {};
         for (let i = 0; i < count; i++) {
+            if (reader.nil()) continue;
             const field = contract[i];
             if (!field) {
                 reader.skip();
                 continue;
             }
-            const [name, fieldType] = field;
-            const value = read(contracts, reader, fieldType, depth + 1);
-            if (name && value != null) result[name] = value;
+            const value = read(contracts, reader, field[1], depth + 1);
+            if (field[0]) result[field[0]] = value;
         }
         return result;
     }
@@ -258,18 +265,17 @@ function readDataValue(contracts: Contracts, reader: Reader, depth: number) {
     if (!type) throw new Error('Unsupported DataValue tag ' + tag);
     const payload = dataTypes[type];
     const list = payload.startsWith('[]');
-    const result = { type, isCollection: list || type === 'MultilingualCollection' };
-    const value = read(contracts, reader, payload, depth + 1);
-    if (value == null) return result;
+    const isCollection = list || type === 'MultilingualCollection';
+    let value = read(contracts, reader, payload, depth + 1);
+    if (value == null) return { type, isCollection };
     // Match Newtonsoft TypeNameHandling.Auto for the object-typed Value property.
     if (list) {
         const item = type === 'ObjectList' ? 'Relewise.Client.DataTypes.DataObject' + assembly
             : 'System.' + type.slice(0, -4) + ', System.Private.CoreLib';
         const $type = 'System.Collections.Generic.List`1[[' + item + ']], System.Private.CoreLib';
-        return { ...result, value: { $type, $values: value } };
+        value = { $type, $values: value };
+    } else if (typeof value === 'object') {
+        value = { $type: 'Relewise.Client.DataTypes.' + payload + assembly, ...value };
     }
-    if (typeof value === 'object') {
-        return { ...result, value: { $type: 'Relewise.Client.DataTypes.' + payload + assembly, ...value } };
-    }
-    return { ...result, value };
+    return { type, isCollection, value };
 }

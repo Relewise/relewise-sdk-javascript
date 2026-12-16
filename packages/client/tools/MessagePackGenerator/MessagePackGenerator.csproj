@@ -4,8 +4,9 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <RelewiseClientVersion Condition="'$(RelewiseClientVersion)' == ''">*</RelewiseClientVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Relewise.Client" Version="1.333.0" />
+    <PackageReference Include="Relewise.Client" Version="$(RelewiseClientVersion)" />
   </ItemGroup>
 </Project>

@@ -25,6 +25,15 @@ async function checkSharedClient() {
     const order = { $type: 'Relewise.Client.DataTypes.Order, Relewise.Client', channel: { name: 'Web' }, user: {} };
     await assert.rejects(defaults.batch([order]), /Order\.channel/);
     assert.deepEqual(formats, ['application/json', 'application/x-msgpack', 'application/x-msgpack']);
+    DataAccessor.defaultMessagePackOptions = { unknownProperties: 'strict' };
+    assert.equal(RelewiseClient.defaultMessagePackOptions.unknownProperties, 'strict');
+    const strict = new Integrator('dataset', 'key');
+    const extra = { ...update, unrecognized: true };
+    await assert.rejects(strict.updateProduct(extra), /unrecognized/);
+    assert.equal(formats.length, 3);
+    await new Integrator('dataset', 'key', { messagePack: { unknownProperties: 'ignore' } }).updateProduct(extra);
+    RelewiseClient.defaultMessagePackOptions = undefined;
+    assert.deepEqual(formats.slice(3), ['application/x-msgpack']);
 }
 
 checkSharedClient().catch(error => {

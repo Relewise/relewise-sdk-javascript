@@ -1,0 +1,89 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const validate = require('../tools/validate-contracts.cjs');
+
+function inputs() {
+    const schemas = {
+        Result: { properties: { id: { type: 'string' } } },
+        VariantResult: {
+            allOf: [{ $ref: '#/components/schemas/Result' }],
+            properties: {
+                purchasedByUser: { allOf: [{ $ref: '#/components/schemas/VariantPurchaseInfo' }] },
+                purchasedByUserCompany: { $ref: '#/components/schemas/VariantCompanyPurchaseInfo' },
+            },
+        },
+        VariantPurchaseInfo: { properties: { mostRecentPurchasedUtc: { type: 'string', format: 'date-time' } } },
+        VariantCompanyPurchaseInfo: { properties: { purchasedByParentCompany: { $ref: '#/components/schemas/VariantPurchaseInfo' } } },
+    };
+    const generated = {
+        names: { VariantResult: '1', VariantPurchaseInfo: '2', VariantCompanyPurchaseInfo: '3' },
+        contracts: {
+            1: [['id', 'string'], null, ['purchasedByUser', '2'], ['purchasedByUserCompany', '3']],
+            2: [['mostRecentPurchasedUtc', 'date']],
+            3: [['purchasedByParentCompany', '2']],
+        },
+    };
+    return { schemas, generated, check: () => validate({ components: { schemas } }, generated) };
+}
+
+test('matching contracts preserve inherited fields and reserved positions', () => inputs().check());
+
+test('stale Swagger reports both missing variant models and their fields', () => {
+    const { schemas, check } = inputs();
+    delete schemas.VariantPurchaseInfo;
+    delete schemas.VariantCompanyPurchaseInfo;
+    schemas.VariantResult.properties = {};
+    assert.throws(check, error => {
+        for (const name of ['VariantPurchaseInfo', 'VariantCompanyPurchaseInfo', 'VariantResult.purchasedByUser', 'VariantResult.purchasedByUserCompany'])
+            assert.ok(error.message.includes(name + ': missing from Swagger'));
+        return true;
+    });
+});
+
+test('rejects Swagger fields absent from MessagePack and incompatible types', () => {
+    const { schemas, check } = inputs();
+    schemas.Result.properties.future = { type: 'boolean' };
+    assert.throws(check, /VariantResult.future: missing from MessagePack/);
+    delete schemas.Result.properties.future;
+    schemas.Result.properties.id.type = 'integer';
+    assert.throws(check, /VariantResult.id: Swagger has integer, MessagePack has string/);
+});
+
+test('rejects an incorrect generator shape instead of skipping validation', () => {
+    const { generated, check } = inputs();
+    generated.contracts[1] = { $values: generated.contracts[1] };
+    assert.throws(check, /Invalid contract for VariantResult/);
+});
+
+test('detects loss of date format even though TypeScript models it as a string', () => {
+    const { schemas, check } = inputs();
+    delete schemas.VariantPurchaseInfo.properties.mostRecentPurchasedUtc.format;
+    assert.throws(check, /VariantPurchaseInfo.mostRecentPurchasedUtc: expected Swagger format date-time/);
+});
+
+test('checks custom formatter fields even when no ordinary model references them', () => {
+    const { schemas, generated, check } = inputs();
+    generated.dataTypes = ['String'];
+    schemas.DataValue = { properties: {
+        type: { type: 'string', enum: ['String'] }, value: {}, isCollection: { type: 'boolean' },
+    } };
+    schemas.Money = { properties: { amount: { type: 'number', format: 'double' }, currency: { $ref: '#/components/schemas/Currency' } } };
+    schemas.Currency = { properties: { value: { type: 'string' } } };
+    check();
+    schemas.Money.properties.scale = { type: 'integer' };
+    assert.throws(check, /Money.scale: custom formatter differs/);
+});
+
+test('rejects subtype and inline enum drift', () => {
+    const { schemas, generated, check } = inputs();
+    generated.names.Kind = '4';
+    generated.contracts[4] = { values: { Red: 1 } };
+    generated.contracts[1].push(['kind', '4']);
+    schemas.VariantResult.properties.kind = { enum: ['Red', 'Blue'] };
+    assert.throws(check, /kind: enum values differ/);
+    schemas.VariantResult.properties.kind.enum = ['Red'];
+    generated.names.Base = '5';
+    generated.contracts[5] = { union: [null, ['1', 'VariantResult']] };
+    schemas.Base = { discriminator: { mapping: {} } };
+    assert.throws(check, /Base: incompatible subtype/);
+});

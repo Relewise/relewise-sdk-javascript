@@ -1,10 +1,11 @@
+import type { MessagePackOptions } from '../relewise.client';
 import { Registry, unsupported } from './schema';
 import { decode, encode } from './messagepack/codec';
 import { Writer, RequestWriter } from './messagepack/writer';
 
 export interface Serializer {
     readonly contentType: string;
-    serialize(operation: string, data: unknown): NonNullable<RequestInit['body']>;
+    serialize(operation: string, data: unknown, mode?: MessagePackOptions['unknownProperties']): NonNullable<RequestInit['body']>;
     deserialize<T>(operation: string, response: Response): Promise<T | undefined>;
 }
 
@@ -31,13 +32,23 @@ async function discardResponse(_: string, response: Response): Promise<undefined
 export function messagePackWriter({ contracts, operations }: Registry, WriterType = Writer): Serializer {
     return {
         contentType: 'application/x-msgpack',
-        serialize(operation, data) {
+        serialize(operation, data, mode = 'warn') {
             const contract = operations[operation];
             if (!Array.isArray(contract)) unsupported(operation);
             const [request, response] = contract;
             if (typeof TextEncoder !== 'function') unsupported('missing TextEncoder');
             if (response && typeof TextDecoder !== 'function') unsupported('missing TextDecoder');
-            return encode(contracts, request, data, new WriterType());
+            // Keep diagnostics scoped to a request. Repeated entries in a batch can share a field.
+            let reported: Set<string> | undefined;
+            return encode(contracts, request, data, new WriterType(field => {
+                if (mode === 'ignore') return;
+                if (mode !== 'warn') unsupported(field);
+                reported ||= new Set();
+                if (!reported.has(field)) {
+                    reported.add(field);
+                    console.error('MessagePack omitted unknown property in ' + operation + ': ' + field);
+                }
+            }));
         },
         deserialize: discardResponse,
     };

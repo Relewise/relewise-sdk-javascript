@@ -6,9 +6,15 @@ For usage documentation go to our [GitHub repository](https://github.com/Relewis
 
 ## Serialization
 
-Install a matching version of `@relewise/client` alongside `@relewise/integrations`.
-The SDK uses the client's `@relewise/client/serialization` entry internally. Older clients
-through 2.30.0 lack that entry point. Upgrade both packages together.
+Integrations 2.x requires `@relewise/client@^3.0.0`. Upgrade both packages together.
+The SDK uses the client's `@relewise/client/serialization` entry internally.
+
+For updates where omitting an extra property could lose data, pass `{ messagePack: { unknownProperties: 'strict' } }`
+to the Integrator constructor. This rejects the whole MessagePack request before dispatch.
+The default `'warn'` logs and drops extra properties. `'ignore'` drops them silently.
+Set `RelewiseClient.defaultMessagePackOptions = { unknownProperties: 'strict' }` before constructing
+clients to share a default. Local settings take precedence and JSON ignores both.
+Custom data keys retain their original casing in every mode.
 
 `Integrator` and `DataAccessor` use MessagePack by default. Set `RelewiseClient.defaultSerialization`
 at startup or pass `serialization` in the client options to override it. Install one shared copy

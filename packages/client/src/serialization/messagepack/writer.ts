@@ -4,9 +4,12 @@ export const assembly = ', Relewise.Client';
 export const discriminatorPrefix = 'Relewise.Client.';
 
 let utf8: TextEncoder | undefined;
+const scratch = new Uint8Array(768);
 
 // Relewise formatters can write multiple tokens per field, so the codec drives the cursor directly.
 export class Writer {
+    constructor(readonly unknownProperty: (field: string) => void = unsupported) {}
+
     private bytes = new Uint8Array(256);
     private view = new DataView(this.bytes.buffer);
     private offset = 0;
@@ -84,13 +87,16 @@ export class Writer {
         if (typeof value !== 'string') unsupported('string');
         // Most identifiers and currency codes fit in fixstr. Avoid allocating a separate UTF-8 array.
         if (value.length < 32 && !/[^\x00-\x7f]/.test(value)) {
-            const start = this.reserve(1 + value.length);
-            this.bytes[start] = 0xa0 | value.length;
-            for (let i = 0; i < value.length; i++) this.bytes[start + 1 + i] = value.charCodeAt(i);
+            this.byte(0xa0 | value.length);
+            for (let i = 0; i < value.length; i++) this.byte(value.charCodeAt(i));
             return;
         }
-        utf8 ??= new TextEncoder();
-        const encoded = utf8.encode(value);
+        utf8 ||= new TextEncoder();
+        // A UTF-16 code unit needs at most three UTF-8 bytes. Reuse space for short strings.
+        let encoded: Uint8Array;
+        if (value.length <= 256 && 'encodeInto' in utf8) {
+            encoded = scratch.subarray(0, utf8.encodeInto(value, scratch).written);
+        } else encoded = utf8.encode(value);
         const size = encoded.length;
         if (size < 32) this.byte(0xa0 | size);
         else if (size <= 255) {

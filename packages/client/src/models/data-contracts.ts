@@ -3669,6 +3669,8 @@ export interface OverriddenSelectedVariantPropertiesSettings {
   dataKeys?: string[] | null;
   specificationKeys?: string[] | null;
   userEngagement?: boolean | null;
+  purchasedByUserCompanyInfo?: boolean | null;
+  purchasedByUserInfo?: boolean | null;
 }
 
 export interface PaginatedSearchRequest {
@@ -4815,6 +4817,7 @@ export type ProductRecentlyPurchasedByCompanyFilter = Filter & {
   companyIds: string[];
   /** @format int32 */
   sinceMinutesAgo?: number | null;
+  matchByVariant: boolean;
 };
 
 export type ProductRecentlyPurchasedByCompanyRelevanceModifier = RelevanceModifier & {
@@ -4834,6 +4837,7 @@ export type ProductRecentlyPurchasedByUserCompanyFilter = Filter & {
   sinceUtc?: string | null;
   /** @format int32 */
   sinceMinutesAgo?: number | null;
+  matchByVariant: boolean;
 };
 
 export type ProductRecentlyPurchasedByUserCompanyRelevanceModifier = RelevanceModifier & {
@@ -4861,6 +4865,7 @@ export type ProductRecentlyPurchasedByUserParentCompanyFilter = Filter & {
   sinceUtc?: string | null;
   /** @format int32 */
   sinceMinutesAgo?: number | null;
+  matchByVariant: boolean;
 };
 
 export type ProductRecentlyPurchasedByUserRelevanceModifier = RelevanceModifier & {
@@ -6120,6 +6125,8 @@ export interface SelectedVariantPropertiesSettings {
   dataKeys?: string[] | null;
   specificationKeys?: string[] | null;
   userEngagement: boolean;
+  purchasedByUserCompanyInfo: boolean;
+  purchasedByUserInfo: boolean;
 }
 
 export interface SemanticIndexInfo {
@@ -6939,6 +6946,12 @@ export interface VariantChangeTriggerResultVariantChangeTriggerResultSettingsVar
   userConditions?: UserConditionCollection | null;
 }
 
+export interface VariantCompanyPurchaseInfo {
+  /** @format date-time */
+  mostRecentPurchasedUtc?: string | null;
+  purchasedByParentCompany?: VariantPurchaseInfo | null;
+}
+
 export type VariantDataFilter = DataFilter;
 
 export type VariantDataHasKeyFilter = Filter & {
@@ -6997,6 +7010,11 @@ export interface VariantPropertySelector {
   $type: string;
 }
 
+export interface VariantPurchaseInfo {
+  /** @format date-time */
+  mostRecentPurchasedUtc: string;
+}
+
 export type VariantRecommendationRequestSettings = VariantRequestSettings;
 
 export interface VariantRequestSettings {
@@ -7024,6 +7042,8 @@ export interface VariantResult {
   /** @format double */
   salesPrice?: number | null;
   userEngagement?: ProductEngagementData | null;
+  purchasedByUserCompany?: VariantCompanyPurchaseInfo | null;
+  purchasedByUser?: VariantPurchaseInfo | null;
 }
 
 export interface VariantResultDetails {

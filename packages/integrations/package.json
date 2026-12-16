@@ -1,6 +1,6 @@
 {
   "name": "@relewise/integrations",
-  "version": "1.3.0-dev.0",
+  "version": "2.0.0",
   "description": "Helper for updating entities in Relewise",
   "repository": {
     "type": "git",
@@ -34,7 +34,7 @@
     "publish": "npm run build && npm run build:types"
   },
   "peerDependencies": {
-    "@relewise/client": ">=2.31.0-0 <3.0.0"
+    "@relewise/client": "^3.0.0"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "^7.59.4",

@@ -42,6 +42,21 @@ test.each([
     }
 });
 
+test('decodes variant purchases at .NET field positions 11 and 12', () => {
+    const type = Object.keys(modelNames).find(id => modelNames[id] === 'VariantResult')!;
+    const epoch = [0x92, 0xd6, 0xff, 0, 0, 0, 0, 0]; // DateTimeOffset at Unix epoch
+    const bytes = Uint8Array.from([
+        0x9d, ...Array(11).fill(0xc0),
+        0x92, 0xc0, 0x91, ...epoch, // company with a purchase by its parent
+        0x91, ...epoch, // user
+    ]);
+    const purchase = { mostRecentPurchasedUtc: '1970-01-01T00:00:00+00:00' };
+    expect(decode(search.contracts, type, bytes)).toEqual({
+        purchasedByUserCompany: { purchasedByParentCompany: purchase },
+        purchasedByUser: purchase,
+    });
+});
+
 test('binary contracts cover the public Swagger properties', () => {
     const file = 'src/models/data-contracts.ts';
     const program = ts.createProgram([file], { types: [], lib: ['lib.es5.d.ts'] });
@@ -57,7 +72,7 @@ test('binary contracts cover the public Swagger properties', () => {
     const contracts = { ...search.contracts, ...tracking.contracts, ...recommendations.contracts, ...integrations.contracts };
     for (const [id, contract] of Object.entries(contracts)) {
         const name = modelNames[id];
-        if (!Array.isArray(contract) || name === 'BinaryLevelCompatibility') continue;
+        if (!Array.isArray(contract)) continue;
         const model = models.get(name);
         if (!model) {
             missing.push(name);

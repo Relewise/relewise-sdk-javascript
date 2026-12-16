@@ -1,6 +1,6 @@
 {
   "name": "@relewise/client",
-  "version": "2.31.0-dev.0",
+  "version": "3.0.0",
   "description": "Relewise is a next generation personalization SaaS-platform, which offers functionality within product- and content recommendations and personalized search. This official SDK helps you interact with our API.",
   "repository": {
     "type": "git",
@@ -71,9 +71,7 @@
     "prebuild:types": "rimraf ./build",
     "build:types": "tsc -p ./tsconfig.json --outDir build --declaration true && api-extractor run && api-extractor run --config api-extractor.serialization.json",
     "clean": "rimraf ./build ./dist ./docs",
-    "gen-messagepack": "dotnet run --project tools/MessagePackGenerator",
-    "gen-api": "swagger-typescript-api -p https://api.relewise.com/public/swagger.json -o src/models --modular --no-client --enum-names-as-values && node fix-exports.js",
-    "gen-api-dev": "swagger-typescript-api -p swagger.json -o src/models --modular --no-client --enum-names-as-values && node fix-exports.js",
+    "gen-api": "node tools/generate-api.cjs",
     "publish": "npm run build && npm run build:types"
   },
   "devDependencies": {

@@ -28,6 +28,37 @@ function inputs() {
 
 test('matching contracts preserve inherited fields and reserved positions', () => inputs().check());
 
+test('checks integer widths against the Swagger format', () => {
+    const { schemas, generated, check } = inputs();
+    for (const type of ['int32', 'int64', 'uint16', 'byte']) {
+        generated.contracts[1].push([type, type]);
+        schemas.VariantResult.properties[type] = { type: 'integer', format: type === 'int64' ? 'int64' : 'int32' };
+    }
+    check();
+    schemas.VariantResult.properties.int64.format = 'int32';
+    assert.throws(check, /VariantResult.int64: expected Swagger format int64/);
+});
+
+test('checks compatibility aliases against their binary destinations', () => {
+    const { schemas, generated, check } = inputs();
+    const channel = { $ref: '#/components/schemas/Channel' };
+    Object.assign(generated.names, { User: '4', Channel: '5' });
+    generated.contracts[4] = [['channel', '5']];
+    generated.contracts[5] = [['name', 'string']];
+    schemas.User = { properties: { channel } };
+    schemas.Channel = { properties: { name: { type: 'string' } } };
+    generated.contracts[1].push(['user', '4', null, 'channel'], ['orderNumber', 'string', null, 'trackingNumber']);
+    const props = schemas.VariantResult.properties;
+    Object.assign(props, { user: { $ref: '#/components/schemas/User' }, channel,
+        orderNumber: { type: 'string' }, trackingNumber: { type: 'string' } });
+    check();
+    props.trackingNumber.type = 'boolean';
+    assert.throws(check, /trackingNumber: Swagger has boolean, MessagePack has string/);
+    props.trackingNumber.type = 'string';
+    props.channel = { type: 'string' };
+    assert.throws(check, /channel: Swagger has string, MessagePack has Channel/);
+});
+
 test('stale Swagger reports both missing variant models and their fields', () => {
     const { schemas, check } = inputs();
     delete schemas.VariantPurchaseInfo;

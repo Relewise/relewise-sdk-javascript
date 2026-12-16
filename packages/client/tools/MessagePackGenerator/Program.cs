@@ -94,7 +94,10 @@ string Visit(Type type)
             TypeCode.Decimal => "decimal",
             TypeCode.Double => "double",
             TypeCode.Single => "float",
-            TypeCode.Int32 or TypeCode.Int64 or TypeCode.UInt16 or TypeCode.Byte => "int",
+            TypeCode.Int32 => "int32",
+            TypeCode.Int64 => "int64",
+            TypeCode.UInt16 => "uint16",
+            TypeCode.Byte => "byte",
             _ when type == typeof(DateTimeOffset) => "date",
             _ when type == typeof(Guid) => "guid",
             _ => throw new NotSupportedException(type.ToString())
@@ -236,8 +239,11 @@ void WriteContracts()
         var target = common.Contains(name) ? shared : block.Key == "integrations" ? integrationLines : lines;
         target.Add("");
         target.Add((target == shared ? "export " : "") + $"const {name}: Contracts = {{");
-        foreach (var (key, _) in block)
-            target.Add($"    \"{key}\": {JsonConvert.SerializeObject(contracts[key], settings)},");
+        // Keep similar layouts together for gzip. Only the model declarations move,
+        // never the field positions or union tags within a layout.
+        var layouts = block.Select(pair => (pair.Key, Json: JsonConvert.SerializeObject(contracts[pair.Key], settings)));
+        foreach (var layout in layouts.OrderBy(item => item.Json, StringComparer.Ordinal))
+            target.Add($"    \"{layout.Key}\": {layout.Json},");
         target.Add("};");
     }
     foreach (var (client, operations) in clients)

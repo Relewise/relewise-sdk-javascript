@@ -14,7 +14,8 @@ module.exports = function validateContracts(swagger, { names, contracts, concret
         }
         return Object.assign(result, schema.properties);
     }
-    const primitives = { string: 'string', guid: 'string', date: 'string', bool: 'boolean', int: 'integer',
+    const primitives = { string: 'string', guid: 'string', date: 'string', bool: 'boolean',
+        int32: 'integer', int64: 'integer', uint16: 'integer', byte: 'integer',
         float: 'number', double: 'number', decimal: 'number' };
     function checkVariants(path, alternatives, ids) {
         const remaining = new Set(ids.map(id => models[id]));
@@ -49,7 +50,8 @@ module.exports = function validateContracts(swagger, { names, contracts, concret
         }
         const actual = ref(field) ?? ref(field.allOf?.[0]) ?? field.type;
         if (expected !== actual) errors.add(path + ': Swagger has ' + actual + ', MessagePack has ' + expected);
-        const format = { date: 'date-time', guid: 'uuid', float: 'float', double: 'double', decimal: 'double' }[type];
+        const format = { date: 'date-time', guid: 'uuid', float: 'float', double: 'double', decimal: 'double',
+            int32: 'int32', int64: 'int64', uint16: 'int32', byte: 'int32' }[type];
         if (format && field.format !== format) errors.add(path + ': expected Swagger format ' + format);
     }
     // Custom formatters bypass the generated field tables but still have a public JSON shape.
@@ -103,7 +105,10 @@ module.exports = function validateContracts(swagger, { names, contracts, concret
             fields.add(key);
             if (alias) {
                 fields.add(alias);
-                if (!props[alias]) errors.add(name + '.' + alias + ': missing alias from Swagger');
+                const destination = alias === 'channel' ? contracts[type]?.find(slot => slot?.[0] === 'channel')?.[1] : type;
+                if (!destination) errors.add(name + '.' + alias + ': missing alias destination');
+                else if (!props[alias]) errors.add(name + '.' + alias + ': missing alias from Swagger');
+                else compare(name + '.' + alias, destination, props[alias]);
             }
             if (!props[key]) errors.add(name + '.' + key + ': missing from Swagger');
             else compare(name + '.' + key, type, props[key]);

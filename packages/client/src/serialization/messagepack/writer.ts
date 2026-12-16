@@ -43,8 +43,8 @@ export class Writer {
         this.view.setUint32(index, value);
     }
 
-    integer(value: number) {
-        if (!Number.isSafeInteger(value)) unsupported('integer');
+    integer(value: number, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) {
+        if (!Number.isInteger(value) || value < min || value > max) unsupported('integer');
         if (value >= -32 && value < 128) return this.byte(value);
         if (value >= -128 && value <= 255) {
             this.byte(value < 0 ? 0xd0 : 0xcc);

@@ -25,6 +25,34 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
+test.each<[string, number, number]>([
+    ['byte', 0, 255],
+    ['uint16', 0, 65535],
+    ['int32', -2147483648, 2147483647],
+    ['int64', Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+])('enforces the representable %s range', (type, min, max) => {
+    for (const value of [min, max]) {
+        expect(decode(search.contracts, type, encode(search.contracts, type, value))).toBe(value);
+    }
+    for (const value of [min - 1, max + 1, 0.5]) {
+        expect(() => encode(search.contracts, type, value)).toThrow(TypeError);
+    }
+});
+
+test('rejects overflowing pagination and cart quantities before dispatch', async () => {
+    const send = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}));
+    await expect(new Searcher('dataset', 'key').searchProducts({ ...request, skip: 2147483648 }))
+        .rejects.toThrow('Unsupported MessagePack input: integer');
+    for (const quantity of [1e39, -1e39]) {
+        await expect(new Tracker('dataset', 'key').trackCart({
+            subtotal: { amount: 1, currency: 'DKK' },
+            lineItems: [{ productId: 'A', lineTotal: 1, quantity }],
+        })).rejects.toThrow('Unsupported MessagePack input: float');
+        expect(decode(search.contracts, 'double', encode(search.contracts, 'double', quantity))).toBe(quantity);
+    }
+    expect(send).not.toHaveBeenCalled();
+});
+
 test.each<[SerializationFormat | undefined, SerializationFormat | undefined, string]>([
     [undefined, undefined, binary],
     ['json', undefined, json],
@@ -594,7 +622,7 @@ test('handles large and signed values, arbitrary dictionary keys, and appended s
     const { contracts } = search;
     const language = Object.keys(modelNames).find(id => modelNames[id] === 'Language')!;
     const values = [-4294967297, -32769, -129, -33, -32, 127, 128, 255, 256, 65536, 4294967297];
-    expect(decode(contracts, '[]int', encode(contracts, '[]int', values))).toEqual(values);
+    expect(decode(contracts, '[]int64', encode(contracts, '[]int64', values))).toEqual(values);
     for (const size of [0, 31, 32, 255, 256, 65536]) {
         const value = 'a'.repeat(size);
         expect(decode(contracts, 'string', encode(contracts, 'string', value))).toBe(value);

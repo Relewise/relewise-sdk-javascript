@@ -59,10 +59,13 @@ function write(contracts: Contracts, writer: Writer, type: string, value: any, d
     case 'bool':
         if (typeof value !== 'boolean') unsupported(type);
         return writer.byte(value ? 0xc3 : 0xc2);
-    case 'int': return writer.integer(value);
+    case 'byte': return writer.integer(value, 0, 255);
+    case 'uint16': return writer.integer(value, 0, 65535);
+    case 'int32': return writer.integer(value, -2147483648, 2147483647);
+    case 'int64': return writer.integer(value);
     case 'double':
     case 'float':
-        if (!Number.isFinite(value)) unsupported(type);
+        if (!Number.isFinite(value) || (type === 'float' && !Number.isFinite(Math.fround(value)))) unsupported(type);
         return writer.float(value, type === 'float');
     case 'decimal': return writer.string(decimal(value));
     case 'date': return writer.date(value);
@@ -198,7 +201,10 @@ function read(contracts: Contracts, reader: Reader, type: string, depth: number)
     case 'string':
     case 'guid': return reader.string();
     case 'bool': return reader.bool();
-    case 'int':
+    case 'byte':
+    case 'uint16':
+    case 'int32':
+    case 'int64':
     case 'double': return reader.number();
     case 'float': return jsonFloat(reader.number());
     case 'decimal': return Number(reader.string());

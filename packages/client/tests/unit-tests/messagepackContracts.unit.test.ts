@@ -107,7 +107,7 @@ test.each(Object.entries({ tracking, search, recommendations, integrations }))(
     '%s includes all nested contracts used by its operations',
     (client, { contracts, operations }) => {
         const missing = new Set<string>();
-        const primitives = new Set(['bool', 'date', 'decimal', 'double', 'float', 'guid', 'int', 'string', 'DataValue', 'Money']);
+        const primitives = new Set(['bool', 'date', 'decimal', 'double', 'float', 'guid', 'int32', 'int64', 'uint16', 'byte', 'string', 'DataValue', 'Money']);
         // The tracking-only writer omits DateTimeOffset. Revisit it if a tracking model gains a date.
         if (client === 'tracking') primitives.delete('date');
         function check(ref: string) {

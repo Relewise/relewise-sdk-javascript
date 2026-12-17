@@ -4,8 +4,8 @@ on:
   workflow_call:
     inputs:
       api-version:
-        description: Published Relewise.Client version (optional metadata, generation uses current Swagger)
-        required: false
+        description: Exact published stable Relewise.Client version (x.y.z)
+        required: true
         type: string
       trello-card-url:
         description: Trello card URL
@@ -20,8 +20,8 @@ on:
   workflow_dispatch:
     inputs:
       api-version:
-        description: Published Relewise.Client version (optional metadata, generation uses current Swagger)
-        required: false
+        description: Exact published stable Relewise.Client version (x.y.z)
+        required: true
         type: string
       trello-card-url:
         description: Trello card URL
@@ -33,22 +33,38 @@ permissions:
   pull-requests: write
 
 env:
+  API_VERSION: ${{ inputs['api-version'] }}
   TARGET_REPOSITORY: Relewise/relewise-sdk-javascript
   npm_config_DATASET_ID: d4abb40e-22d4-4eb7-b48e-5325b7ce2a1f
   npm_config_SERVER_URL: https://sandbox-api.relewise.com/
   REVIEWERS: mzanoni,soe-relewise
   TRELLO_CARD_URL: ${{ inputs['trello-card-url'] }}
 
-# Share the CI lock because integration fixtures persist between runs.
-concurrency:
-  group: javascript-sdk-integration-dataset
-  cancel-in-progress: false
-  queue: max
-
 jobs:
+  wait-for-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.TARGET_REPOSITORY }}
+          ref: main
+          token: ${{ secrets.SDK_UPDATE_TOKEN || github.token }}
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - name: Wait for exact NuGet package
+        shell: pwsh
+        run: ./.github/restore-generator.ps1 -Version $env:API_VERSION -WaitSeconds 3600
+
   generate-api-version:
+    needs: wait-for-package
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: javascript-sdk-integration-dataset
+      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: ./packages/client
@@ -76,7 +92,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate API contracts from published Swagger
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - name: Generate and verify Swagger and MessagePack contracts
+        env:
+          RelewiseClientVersion: ${{ env.API_VERSION }}
         run: npm run gen-api
 
       - name: Check generated changes
@@ -84,10 +105,14 @@ jobs:
         shell: pwsh
         working-directory: .
         run: |
-          $changes = git status --porcelain -- packages/client/src/models
+          # A new NuGet version alone does not warrant an SDK version bump.
+          $paths = @('packages/client/src/models', 'packages/client/src/serialization/generated', 'packages/client/tests/unit-tests/messagepack.fixtures.json')
+          $changes = git diff --name-only -I '^// Relewise\.Client [0-9]+\.[0-9]+\.[0-9]+$' HEAD -- $paths
           if ($LASTEXITCODE -ne 0) { throw 'Could not inspect generated API contract changes.' }
+          $newFiles = git ls-files --others --exclude-standard -- $paths
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect new API contracts.' }
 
-          if ([string]::IsNullOrWhiteSpace(($changes -join "`n"))) {
+          if (!$changes -and !$newFiles) {
             'has_changes=false' >> $env:GITHUB_OUTPUT
             'No client API contract changes were produced. No version bump or pull request was created.' >> $env:GITHUB_STEP_SUMMARY
           } else {
@@ -96,7 +121,9 @@ jobs:
 
       - name: Bump client minor version
         if: steps.changes.outputs.has_changes == 'true'
-        run: npm version minor --no-git-tag-version --ignore-scripts
+        run: |
+          npm version minor --no-git-tag-version --ignore-scripts
+          npm --prefix ../integrations install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Build
         if: steps.changes.outputs.has_changes == 'true'
@@ -140,7 +167,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
-          git add -A -- packages/client/src/models packages/client/package.json packages/client/package-lock.json
+          git add -A -- packages/client/src/models packages/client/src/serialization/generated packages/client/tests/unit-tests/messagepack.fixtures.json packages/client/package.json packages/client/package-lock.json packages/integrations/package-lock.json
           git commit -m "chore(client): update API contracts ($sdk_version)"
           git push --set-upstream origin "$branch"
 
@@ -148,8 +175,9 @@ jobs:
           $TRELLO_CARD_URL
 
           ## Summary
-          - Regenerated @relewise/client API contracts from https://api.relewise.com/public/swagger.json using npm run gen-api, including fix-exports.js.
-          - Bumped the client minor version to $sdk_version in package.json and package-lock.json.
+          - Regenerated @relewise/client API contracts from https://api.relewise.com/public/swagger.json using npm run gen-api.
+          - Regenerated MessagePack contracts and test fixtures with Relewise.Client $API_VERSION.
+          - Bumped the client minor version to $sdk_version and refreshed both SDK lockfiles.
           - The Swagger endpoint reflects the currently published API; this run does not target an exact historical API version.
 
           ## Risk

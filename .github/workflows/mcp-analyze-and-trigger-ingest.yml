@@ -7,6 +7,11 @@ on:
 
 jobs:
   analyze-code:
+    # Only stable SDK releases should refresh the public SDK documentation.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.release.prerelease &&
+      (startsWith(github.ref_name, 'client@') || startsWith(github.ref_name, 'integrations@')))
     runs-on: ubuntu-latest
 
     steps:
@@ -23,7 +28,7 @@ jobs:
         working-directory: ./packages/code-analyzer
 
       - name: Run codeAnalyzer script for client
-        run: npm run codeAnalyzer -- '..\client\tsconfig.json' '@relewise/client'
+        run: npm run codeAnalyzer -- '../client/tsconfig.json' '@relewise/client'
         working-directory: ./packages/code-analyzer
 
       - name: Upload result to API
@@ -35,7 +40,7 @@ jobs:
             -d @ingestion-request.json
 
       - name: Run codeAnalyzer script for integrations
-        run: npm run codeAnalyzer -- '..\integrations\tsconfig.json' '@relewise/integrations'
+        run: npm run codeAnalyzer -- '../integrations/tsconfig.json' '@relewise/integrations'
         working-directory: ./packages/code-analyzer
 
       - name: Upload result to API

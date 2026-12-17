@@ -3,3 +3,84 @@
 This is the official Relewise TS/JS SDK for integrating with our API.
 
 For usage documentation go to our [GitHub repository](https://github.com/Relewise/relewise-sdk-javascript).
+
+## Serialization
+
+The SDK uses MessagePack by default. JSON uses the same builders, request types and response objects.
+Set the shared default during application startup, or pass an override when constructing a client.
+
+```ts
+import { RelewiseClient, Searcher, Tracker } from '@relewise/client';
+
+RelewiseClient.defaultSerialization = 'json';
+const searcher = new Searcher(datasetId, apiKey);
+const tracker = new Tracker(datasetId, apiKey, { serialization: 'messagepack' });
+RelewiseClient.defaultSerialization = undefined;
+```
+
+At construction, each client uses its local options first, then shared defaults from the same
+package instance, then SDK defaults. Changes to shared defaults affect future clients only.
+Use local options for tenant-specific settings. For JSON-only proxies, set the shared default
+to `'json'` at startup.
+
+### Unknown MessagePack properties
+
+Use `messagePack.unknownProperties` in the constructor to control extra fields on typed objects.
+The default `'warn'` omits them and calls `console.error` once per distinct field label per request.
+Use `'strict'` to reject the whole request before dispatch or `'ignore'` to omit them silently.
+For writes, prefer strict mode if dropping a misspelled field could cause data loss.
+Case-sensitive dictionary keys (including customer data) are preserved. JSON behavior is unchanged.
+
+```ts
+RelewiseClient.defaultMessagePackOptions = { unknownProperties: 'strict' };
+const checked = new Searcher(datasetId, apiKey);
+const tolerant = new Tracker(datasetId, apiKey, { messagePack: { unknownProperties: 'ignore' } });
+RelewiseClient.defaultMessagePackOptions = undefined; // Restore warn for future clients.
+```
+
+MessagePack options do not select the wire format.
+
+### Compatibility
+
+- Upgrade to `@relewise/client` 3.x before installing `@relewise/integrations` 2.x.
+- MessagePack requires `TextEncoder` and, for reading response bodies, `TextDecoder`.
+  Choose JSON if your runtime or proxy requires it. If MessagePack encoding fails, the SDK
+  rejects the request before sending it and never retries it as JSON.
+- Use ISO 8601 timestamps with an explicit UTC offset or `Z`. MessagePack treats timestamps
+  without an offset as UTC in date-time fields such as `sinceUtc`.
+- Import only the clients you use so bundlers can remove unused code. For tracking alone,
+  the standalone script is `dist/tracker.min.js`.
+- Custom `RelewiseClient` subclasses without a binary serializer support JSON only.
+
+## Debugging SDK requests
+
+Open the browser console on a page using the SDK. The shortcut works with bundled imports and
+standalone scripts, including the tracker-only build.
+
+```js
+Relewise.debug.enable()          // Until this page reloads
+Relewise.debug.enable('session') // Keep enabled across reloads in this tab
+Relewise.debug.disable()         // Stop logging and clear the session setting
+```
+
+To inspect requests made during startup, enable session mode and reload. Expand a console group
+to see the request object, decoded response or error, HTTP status, elapsed time, actual request
+format and request body size in bytes. Debugging leaves the wire format unchanged.
+
+Application code can use the same controls on the exported base class.
+
+```ts
+import { RelewiseClient } from '@relewise/client';
+
+RelewiseClient.enableDebug(); // Equivalent to enableDebug('memory')
+RelewiseClient.enableDebug('session');
+RelewiseClient.disableDebug();
+```
+
+Debugging is off by default. Changes apply immediately to existing and new clients. Memory mode
+clears any previous session preference. Session mode saves only an enabled flag in `sessionStorage`
+and falls back to memory if storage is unavailable. On a server the setting applies to all clients
+sharing the same SDK instance, including concurrent users.
+
+The debugger omits authentication headers and OAuth token exchanges. Payloads can contain
+personal or business data. Check them before sharing console output.

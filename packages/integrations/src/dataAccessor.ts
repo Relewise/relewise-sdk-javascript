@@ -1,6 +1,7 @@
-import { RelewiseClient, RelewiseClientOptions, RelewiseOAuthClientOptions, OAuthClientCredentials, RelewiseRequestOptions, UserQuery, UserDetailsCollectionResponse } from '@relewise/client';
+import { IntegrationClient } from './integrationClient';
+import { RelewiseClientOptions, RelewiseOAuthClientOptions, OAuthClientCredentials, RelewiseRequestOptions, UserQuery, UserDetailsCollectionResponse } from '@relewise/client';
 
-export class DataAccessor extends RelewiseClient {
+export class DataAccessor extends IntegrationClient {
 
     constructor(datasetId: string, apiKey: string, options?: RelewiseClientOptions);
     constructor(datasetId: string, credentials: OAuthClientCredentials, options: RelewiseOAuthClientOptions);

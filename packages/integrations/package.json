@@ -1,11 +1,11 @@
 {
   "name": "@relewise/integrations",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "description": "Helper for updating entities in Relewise",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Relewise/relewise-sdk-javascript.git",
-    "directory": "lib"
+    "directory": "packages/integrations"
   },
   "author": "Relewise",
   "homepage": "https://relewise.com",
@@ -34,10 +34,11 @@
     "publish": "npm run build && npm run build:types"
   },
   "peerDependencies": {
-    "@relewise/client": ">=2.29.0-0 <3.0.0"
+    "@relewise/client": "^3.0.0"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "^7.61.0",
+    "@relewise/client": "file:../client",
     "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-json": "^6.2.0",
     "@rollup/plugin-node-resolve": "^16.1.0",

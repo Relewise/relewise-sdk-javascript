@@ -41,7 +41,7 @@ With the local start date, use `chore/upgrade-dependencies-yyyyMMdd`, PR title `
 
 After validation, review the diff. Pass only intended dependency and compatibility changes to **Deliver work** in `$deliver-pr-with-trello`, targeting `main`. Supply versions before and after, fixes, deferrals with reasons and validation results for the card and PR. Let the global skill own delivery and review. Report the branch, card and PR links when created.
 
-If the global skill is unavailable, stop before the first required lookup or handoff. Ask the user to sync the shared OneDrive folder `Development/Codex/.agents/skills/deliver-pr-with-trello` and expose it globally. On Windows, a directory junction at `$CODEX_HOME/skills/deliver-pr-with-trello` (default `~/.codex/skills/deliver-pr-with-trello`) can point to their local synced skill folder containing `SKILL.md`. Reload skills and resume. Never bypass the handoff.
+If `$deliver-pr-with-trello` is unavailable, stop before the first required lookup or handoff. Report the missing skill and resume when it is available. Never bypass the handoff.
 
 ## Preflight Git Safety
 Run commands from repository root.
@@ -89,6 +89,8 @@ Preserve existing version-range declarations when upgrading dependencies.
 Skip these direct npm packages during routine dependency upgrades unless the user explicitly asks to upgrade them:
 
 - `swagger-typescript-api`: keep the current declaration unchanged because major upgrades can rewrite generated SDK models and require script/template migration outside a routine dependency refresh.
+- `@relewise/client` in integrations is both a peer and the local `file:../client` development dependency. Keep the link and peer range intact.
+- `typescript` in `packages/client/tests/compatibility`: keep the older consumer compiler pinned so CI still tests two TypeScript versions.
 
 Record fixed-skip packages in the PR summary and final output.
 
@@ -105,10 +107,14 @@ if (Get-Command rg -ErrorAction SilentlyContinue) {
         Where-Object { $_.FullName -notmatch '\\node_modules\\' } |
         ForEach-Object { $_.FullName }
 }
+$manifestPaths = @($manifestPaths | Where-Object {
+    $manifest = Get-Content -Raw -LiteralPath $_ | ConvertFrom-Json
+    $manifest.dependencies -or $manifest.devDependencies
+})
 $manifestPaths
 ```
 
-Treat each discovered manifest directory as an upgrade target.
+Skip manifests without dependencies, including the `packages/client/serialization` entry point. Keep `packages/client/tests/compatibility` independent and validate both TypeScript versions.
 
 ## npm Upgrade Workflow
 For each discovered manifest directory:
@@ -119,7 +125,8 @@ foreach ($manifestPath in $manifestPaths) {
     $packageDir = Split-Path -Parent $manifestPath
     Push-Location $packageDir
     try {
-        npm install
+        npm ci
+        if ($LASTEXITCODE -ne 0) { throw "Install failed in $packageDir." }
 
         $packageJson = Get-Content -Raw .\package.json | ConvertFrom-Json
         $allPackages = @()
@@ -128,8 +135,17 @@ foreach ($manifestPath in $manifestPaths) {
         $allPackages = $allPackages | Sort-Object -Unique
 
         foreach ($pkg in $allPackages) {
+            $spec = $packageJson.dependencies.$pkg
+            if (!$spec) { $spec = $packageJson.devDependencies.$pkg }
+            $consumerCompiler = $pkg -eq 'typescript' -and (Split-Path -Leaf $packageDir) -eq 'compatibility'
+            if ($consumerCompiler -or $pkg -eq 'swagger-typescript-api' -or $spec -match '^(file:|[<>])') {
+                Write-Host "Keeping $pkg $spec in $packageDir"
+                continue
+            }
             Write-Host "Updating npm package $pkg in $packageDir"
-            npm install "$pkg@latest"
+            $options = @()
+            if ((Split-Path -Leaf $packageDir) -eq 'compatibility') { $options += '--save-exact' }
+            npm install "$pkg@latest" @options
             if ($LASTEXITCODE -ne 0) {
                 throw "Failed to update npm package $pkg in $packageDir."
             }
@@ -166,27 +182,27 @@ Pause and ask for collaborative direction when fixes become extensive, such as b
 ## Script Compatibility Smoke Checks (Required Before First Commit)
 Dependency upgrades can break npm script contracts even when build/tests pass. Run these checks before creating the first commit on the branch:
 
-1. If `packages/client/package.json` changed and includes script/tooling updates, run:
+1. If `packages/client/package.json` changed and includes script/tooling updates, record the current generated files and run:
 ```powershell
 npm --prefix .\packages\client run gen-api
 ```
 2. Treat failures as blocking and fix before commit/push.
-3. If generated drift is not intended for this dependency PR, restore generated files after the smoke check:
-```powershell
-git restore .\packages\client\src\models\data-contracts.ts
-```
+3. Compare the generated models, binary contracts and fixtures against their pre-check state. Revert only unrelated changes caused by this check. Preserve any pre-existing edits.
 4. Record whether `gen-api` was run and passed in the PR validation section.
 
 ## Validation (Required)
 Run validation per touched package and treat failures as blocking unless the user explicitly accepts known failures.
 
+Build the client and declarations before integrations. For serializer or bundler changes, validate both SDKs and run the [packed consumer checks](../../../packages/client/dev.guide.md#building-from-a-checkout). Refresh the integrations lockfile after client metadata changes and verify the sibling link remains intact.
+
 For `packages/client`:
 ```powershell
-# Required when client script/tooling dependencies changed:
-npm --prefix .\packages\client run gen-api
-# Then standard validation:
+npm --prefix .\packages\client run gen-api -- --check
+node --test ./packages/client/tests/generation.test.cjs
 npm --prefix .\packages\client run lint
 npm --prefix .\packages\client run build
+npm --prefix .\packages\client run build:types
+node --test ./packages/client/tests/serialization.test.mjs
 npm --prefix .\packages\client test
 ```
 
@@ -194,20 +210,25 @@ For `packages/integrations`:
 ```powershell
 npm --prefix .\packages\integrations run lint
 npm --prefix .\packages\integrations run build
+npm --prefix .\packages\integrations run build:types
+node ./packages/integrations/tests/shared-client.cjs
 npm --prefix .\packages\integrations test
 ```
 
 For `packages/code-analyzer`:
 ```powershell
 npm --prefix .\packages\code-analyzer run lint
+npm --prefix .\packages\code-analyzer test
 ```
 
 Integration tests are conditional:
 - Run when API behavior/contracts are changed and required secrets are available.
-- If running both integration suites, run integrations package first:
+- Configure a [dedicated test dataset](../../../packages/client/dev.guide.md#testing). Seed the client fixtures before the client suite. The integrations suite runs independently.
+
 ```powershell
-npm --prefix .\packages\integrations run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://api.relewise.com
-npm --prefix .\packages\client run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://api.relewise.com
+npm --prefix .\packages\client run integration-seed
+npm --prefix .\packages\client run integration-test
+npm --prefix .\packages\integrations run integration-test
 ```
 - If secrets are unavailable, report integration tests as not run.
 
@@ -220,9 +241,10 @@ Include these details below the card link. Replace placeholders with actual resu
 - <skipped fixed-skip/ranged dependencies kept unchanged, plus recommended minimum-version bumps (if any)>
 
 ### Validation
+- Client serialization and packed SDK compatibility checks: <results>
 - `packages/client`: <lint/build/test result or not touched>
 - `packages/integrations`: <lint/build/test result or not touched>
-- `packages/code-analyzer`: <lint result or not touched>
+- `packages/code-analyzer`: <lint/test results or not touched>
 - `integration tests`: <result or not run>
 
 ### Notes
@@ -230,7 +252,8 @@ Include these details below the card link. Replace placeholders with actual resu
 
 ## Output Expectations
 Provide a final summary with:
-- upgraded npm packages grouped by manifest path
+- branch name, card and PR links for full delivery
+- upgraded npm packages grouped by manifest path with previous and new versions
 - compatibility fixes applied
 - results for each validation command
 - skipped fixed-skip/ranged dependencies kept unchanged, with recommended minimum-version bumps when applicable.

@@ -44,7 +44,12 @@ test('Facet result', async() => {
             .addContentDataObjectFacet('SomeObject'))
         .build();
 
-    const result = await searcher.searchContents(request);
+    const json = new Searcher(DATASET_ID!, API_KEY!, { serverUrl: SERVER_URL, serialization: 'json' });
+    const result = await json.searchContents(request);
+    expect(result?.facets).toBeDefined();
+    const messagePack = new Searcher(DATASET_ID!, API_KEY!, { serverUrl: SERVER_URL, serialization: 'messagepack' });
+    const binary = await messagePack.searchContents(request);
+    expect(binary?.facets).toStrictEqual(result?.facets);
 
     if (result?.facets) {
         const assortmentFacet = GetContentFacet.assortment(result.facets);
@@ -72,6 +77,7 @@ test('Facet result', async() => {
         expect(dataDoubleRangesFacet).not.toBeNull();
 
         const dataObjectFacet = GetContentFacet.dataObject(result.facets, 'SomeObject');
+        expect(dataObjectFacet).toBeDefined();
         expect(dataObjectFacet).not.toBeNull();
     }
 

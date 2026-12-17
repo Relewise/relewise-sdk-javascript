@@ -15,6 +15,13 @@ Install via NPM or you preferred package manager:
 npm install @relewise/client
 ```
 
+## Serialization
+
+`@relewise/client` 3.x and `@relewise/integrations` 2.x use MessagePack by default to reduce
+request and response sizes. You can switch to JSON globally or per client without changing
+how you build requests. See [serialization settings](packages/client/README.md#serialization)
+and [debugging SDK requests](packages/client/README.md#debugging-sdk-requests).
+
 ## Usage examples
 
 ### Bootstrapping
@@ -259,7 +266,8 @@ For more information about how to use the SDK via CDN - go to our [docs site](ht
 
 ## Running integration tests
 
-You can read about running the integration tests [here](/packages/client/dev.guide.md#testing).
+Use a dedicated test dataset. Follow the [client](packages/client/dev.guide.md#testing)
+or [integrations](packages/integrations/dev.guide.md#integration-tests) instructions.
 
 ## Contributing
 

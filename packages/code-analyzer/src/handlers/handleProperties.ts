@@ -1,13 +1,33 @@
-import { PropertyDeclaration, PropertySignature, Scope, Type } from 'ts-morph';
+import { GetAccessorDeclaration, Node, PropertyDeclaration, PropertySignature, Scope, Type, TypeNode } from 'ts-morph';
 import { Property } from '../models/property';
-import { getBaseType } from './handleTypes';
+import { findTypeDependencies, getBaseType } from './handleTypes';
 
-export function handleProperties(properties: PropertyDeclaration[]): Property[] {
+// Resolving an optional union can erase its named alias. Prefer the declaration when
+// it points to one type, retaining the existing inference for generic containers.
+function propertyBaseType(type: Type, declaration?: TypeNode): string {
+    const inferred = getBaseType(type);
+    if (inferred) return inferred;
+    const dependencies = findTypeDependencies(declaration);
+    return dependencies.length === 1 ? dependencies[0] : 'unknown';
+}
+
+export function handleProperties(properties: (PropertyDeclaration | GetAccessorDeclaration)[]): Property[] {
     return properties.flatMap(p => { 
         const scope = p.getScope();
 
         if (scope === Scope.Private || scope === Scope.Protected) {
             return [];
+        }
+
+        if (Node.isGetAccessorDeclaration(p)) {
+            const type = p.getReturnType();
+            return {
+                name: p.getName(),
+                type: p.getReturnTypeNode()?.getText() ?? type.getText(),
+                docs: p.getJsDocs()[0]?.getText(),
+                nullable: type.isNullable(),
+                baseType: propertyBaseType(type, p.getReturnTypeNode()),
+            };
         }
 
         const typeNode = p.getTypeNode();
@@ -24,7 +44,7 @@ export function handleProperties(properties: PropertyDeclaration[]): Property[] 
             docs: p.getJsDocs()[0]?.getText(),
             nullable: p.hasQuestionToken(),
             defaultValue: defaultValue,
-            baseType: getBaseType(p.getType()) ?? 'unknown',
+            baseType: propertyBaseType(p.getType(), typeNode),
         };
     });
 }
@@ -45,7 +65,7 @@ export function handlePropertySignatures(properties: PropertySignature[]): Prope
             docs: p.getJsDocs()[0]?.getText(),
             nullable: p.hasQuestionToken(),
             defaultValue: defaultValue,
-            baseType: getBaseType(p.getType()) ?? 'unknown',
+            baseType: propertyBaseType(p.getType(), typeNode),
         };
     });
 }

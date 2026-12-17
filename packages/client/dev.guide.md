@@ -1,97 +1,93 @@
-## Usage
+## Building from a checkout
 
-The following tasks are available for `npm run`:
+Build `packages/client` first. Both SDKs use its serialization code. The contract check
+requires the .NET 11 SDK. Run these commands from `packages/client`.
 
-- `dev`: Run Rollup in watch mode to detect changes to files during development
-- `gen-api`: Generate all project specific Typescript interfaces from the swagger.json definitions file (should be run before build:types)
-- `build`: Run Rollup to build a production release distributable
-- `build:types`: Run Microsoft API Extractor to rollup a types declaration (`d.ts`) file 
-- `docs`: Run TypeDoc for TSDoc generated documentation in the "*docs/*" folder
-- `clean`: Remove all build artifacts
-
-## Development
-
-**From the lib project**, issue the `npm link` (or `yarn link`) command:
-
-```
-npm link
+```sh
+npm ci
+npm run lint
+npm run gen-api -- --check
+node --test tests/generation.test.cjs
+npm run build
+npm run build:types
+npm test
+node --test tests/serialization.test.mjs
+node tests/browser-bundles.cjs
 ```
 
-Start Rollup in watch mode:
+From `packages/integrations`, use the sibling client linked by the development dependency.
 
-```
-npm run dev
-```
-
-**From the app project**:
-
-Link to the lib project using the `npm link @relewise/client` (or `yarn link @relewise/client`) command
-
-Now, run your app via `npm start`.
-
-## Development Cleanup
-
-Once development completes, `unlink` both your library and test app projects.
-
-**From the app project**, unlink the library using `npm unlink @relewise/client` (or `yarn unlink @relewise/client`) command:
-
-**From the lib project**, issue the `npm unlink` (or `yarn unlink`) command:
-
-```
-npm unlink
+```sh
+npm ci
+npm run lint
+npm run build
+node tests/shared-client.cjs
+npm run build:types
+npm test
 ```
 
-## Release Publishing
+From `packages/client/tests/compatibility`, run `npm ci` and `npm test`. These tests install the
+two packed SDKs in independent projects. They exercise strict peer resolution, published exports,
+TypeScript consumers, browser and server bundles, and verify that the codec is included once.
 
-Update your `package.json` to next version number, and remember to tag a release.
+From `packages/code-analyzer`, run `npm ci`, `npm run lint` and `npm test` to verify the SDK documentation model.
 
-Once ready to submit your package to the NPM Registry, execute the following tasks via `npm` (or `yarn`):
+## Testing in a local app
 
-- `npm run clean` &mdash; Assure a clean build
-- `npm run gen-api` &mdash; Generate the typescript API interfaces
-- `npm run build` &mdash; Build the package
-- `npm run build:types` &mdash; Build API Extractor d.ts declaration
+Run `npm link` and `npm run dev` in the SDK package to rebuild on changes. In your app, run
+`npm link @relewise/client` or `npm link @relewise/integrations` and start the app as usual.
+Afterward, run `npm unlink --no-save <package-name>` in the app and `npm unlink -g <package-name>`
+to remove the global link. Restore the app's dependencies with its usual install command.
 
-Assure the proper npm login:
+## Updating the binary contracts
 
+Run `npm run gen-api` from `packages/client` when updating the SDK or adding operations.
+It defaults to the production Swagger URL and latest stable Relewise.Client (`*`). Set
+`RelewiseClientVersion` to a stable version such as `1.2.3` for an exact match.
+`npm run gen-api -- --check` uses .NET 11 and the recorded NuGet version to verify binary contracts
+and fixtures without contacting Swagger. CI runs this check on every PR.
+
+For local testing with a trusted development certificate, use the API's live Swagger endpoint.
+
+```sh
+SWAGGER_URL=https://localhost:5000/swagger/v1/swagger.json NODE_USE_SYSTEM_CA=1 npm run gen-api
 ```
-npm login
-```
 
-Submit your package to the registry:
+A mismatch stops generation before any SDK outputs are replaced. Align the two sources and rerun.
+Review and commit the Swagger models in `src/models/data-contracts.ts` (including `UtilRequiredKeys`),
+the MessagePack contracts in `src/serialization/generated/` and `tests/unit-tests/messagepack.fixtures.json`.
+If a custom .NET formatter changes, update `src/serialization/messagepack` and extend the
+interoperability fixtures. When adding response fields, verify that older clients can still
+decode the response.
 
-```
-npm publish --access public
-```
+## Release order
+
+1. Confirm the API supports the generated contracts. Update the package versions and lockfiles.
+   Keep the integrations development dependency at `file:../client` and set its peer range to
+   start at the first compatible client version.
+2. Run the [checkout checks](#building-from-a-checkout) and inspect `npm pack --dry-run` in each package.
+3. Publish the client first. Verify that the published version provides `@relewise/client/serialization`
+   before releasing integrations.
+
+Publishing a [GitHub Release](../../.github/workflows/publish.yml) triggers npm publication.
+Use a separate tag for each package (`client@<version>` or `integrations@<version>`) matching
+its manifest. Mark alpha, beta and rc releases as pre-releases.
 
 ## Testing
 
-### Integrations
+Use a dedicated test dataset. Seeding can replace existing variants. The suite also records
+tracking events. Data persists between runs. Set `npm_config_DATASET_ID`, `npm_config_API_KEY`
+and `npm_config_SERVER_URL` in your environment for that dataset.
 
-Use the dedicated JavaScript SDK sandbox dataset configured in `.github/workflows/unit-testing.yml`. Run these commands from `packages/client` with the same dataset and key:
+From `packages/client`, seed the dataset before running the tests.
 
-    npm run integration-seed --DATASET_ID=... --API_KEY=... --SERVER_URL=https://sandbox-api.relewise.com/
-    npm run integration-test --DATASET_ID=... --API_KEY=... --SERVER_URL=https://sandbox-api.relewise.com/
+```sh
+npm run integration-seed
+npm run integration-test
+```
 
-To verify OAuth client credentials locally, use an OAuth API key with product-view tracking permission:
+A new dataset may need time to generate recommendations. The
+[integrations suite](../integrations/dev.guide.md#integration-tests) runs independently.
 
-    npm run integration-test:oauth --DATASET_ID=... --OAUTH_CLIENT_ID=... --OAUTH_CLIENT_SECRET=... --SERVER_URL=https://sandbox-api.relewise.com/
-
-The OAuth test deliberately replaces the first API request's bearer token with an invalid token. It verifies that the client acquires a replacement, retries the complete request once, preserves the request body, and reuses the replacement for a second product-view event. It is skipped by the regular integration suite when the OAuth variables are not configured.
-
-Seeding creates missing base fixtures and updates existing ones through the public API. Keep fixtures and tracked behavior between runs; there is no teardown. Individual facet tests also update their existing fixed-ID fixtures. The seed step waits up to five minutes for initial indexing; individual tests search directly. Recommendation assertions remain unchanged; a newly populated dataset may need time for recommendation models to become available.
-
-The integrations package uses separate fixed IDs so its administrative actions cannot disable this catalog. CI serializes runs against the shared dataset. Avoid overlapping local and CI runs.
-
-## Automated API contract updates
-
-Run **Generate API Version** in GitHub Actions with a `trello-card-url`. The workflow checks out `main`, runs the client's `gen-api` script against `https://api.relewise.com/public/swagger.json`, and opens a PR only when generated models change. It increments the client minor version (for example, `2.29.0` to `2.30.0`) in both package files, builds the SDK and declarations, and runs unit tests before pushing. The Trello link is the first line of the PR description; reviewers match the Java SDK workflow. Merging the PR does not publish a release.
-
-Unlike the Java generator's exact NuGet package input, this workflow uses the currently published Swagger contracts. It cannot select a historical API version.
-
-Repository configuration:
-
-- Set `SDK_UPDATE_TOKEN` to a token with contents and pull request write access to `Relewise/relewise-sdk-javascript`. Without it, the workflow uses `GITHUB_TOKEN`; repository settings must allow Actions to create pull requests. Use `SDK_UPDATE_TOKEN` when generated PRs must trigger the normal CI workflows automatically.
-- Set `INTEGRATION_TESTS_DATASET_API_KEY` for the dedicated JavaScript SDK sandbox dataset. The dataset ID and server URL are hardcoded in the workflow to match `unit-testing.yml`; no dataset repository variable is required. The workflow shares CI's concurrency group and seeds persistent fixtures before integration tests. Without the key, integration tests are explicitly reported as not run.
-
-The workflow also supports `workflow_call` for release orchestration. Pass `trello-card-url`, grant `contents: write` and `pull-requests: write`, and pass the optional secrets explicitly or use `secrets: inherit`. Cross-repository callers need `SDK_UPDATE_TOKEN` with access to the target JavaScript repository. GitHub concurrency groups are scoped to the caller repository, so cross-repository orchestration should dispatch this workflow in the JavaScript repository to share its CI dataset lock.
+To test OAuth, also set `npm_config_OAUTH_CLIENT_ID` and `npm_config_OAUTH_CLIENT_SECRET`
+with permission to track product views. Run `npm run integration-test:oauth`.

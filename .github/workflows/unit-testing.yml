@@ -30,6 +30,8 @@ jobs:
           node-version: ${{ env.node-version }}
       - run: npm ci
       - run: npm run lint
+      - name: Verify the SDK documentation model
+        run: npm test
 
   test-sdk:
     runs-on: ubuntu-latest
@@ -47,10 +49,22 @@ jobs:
       - run: npm ci
         name: Install dependencies
       - run: npm run lint
-      - run: npm run gen-api 
-        name: Generate API type defs
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - name: Verify generated MessagePack contracts and interoperability fixtures
+        run: npm run gen-api -- --check
+      - run: node --test tests/generation.test.cjs
+      - name: Test release package selection
+        working-directory: .
+        shell: pwsh
+        run: ./.github/test_restore_generator.ps1
       - run: npm run build
         name: Build
+      - run: node --test tests/serialization.test.mjs
+        name: Verify ESM and CommonJS serialization
+      - run: node tests/browser-bundles.cjs
+        name: Verify browser bundle sizes and tree shaking
       - run: npm run build:types
         name: Build Types
       - run: npm test
@@ -80,8 +94,20 @@ jobs:
       - run: npm ci
         name: Install dependencies
       - run: npm run lint
+      - name: Test against the client from this checkout
+        run: |
+          npm --prefix ../client ci
+          npm --prefix ../client run build
+          npm --prefix ../client run build:types
       - run: npm run build
         name: Build
+      - run: node tests/shared-client.cjs
+        name: Check shared client configuration in the published bundle
+      - name: Test packed SDKs in independent consumer projects
+        run: |
+          npm run build:types
+          npm --prefix ../client/tests/compatibility ci --ignore-scripts
+          npm --prefix ../client/tests/compatibility test
       - run: npm test
         name: Unit tests
       - run: npm run integration-test

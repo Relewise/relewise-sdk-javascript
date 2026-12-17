@@ -1,11 +1,11 @@
 {
   "name": "@relewise/client",
-  "version": "2.30.0",
+  "version": "3.0.0",
   "description": "Relewise is a next generation personalization SaaS-platform, which offers functionality within product- and content recommendations and personalized search. This official SDK helps you interact with our API.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Relewise/relewise-sdk-javascript.git",
-    "directory": "lib"
+    "directory": "packages/client"
   },
   "author": "Relewise",
   "homepage": "https://relewise.com",
@@ -16,11 +16,47 @@
     "personalization"
   ],
   "main": "dist/cjs/relewise-client.js",
-  "module": "dist/esm/relewise-client.js",
+  "module": "dist/esm/shared.js",
   "browser": "dist/browser/relewise-client.js",
   "types": "dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "serialization": ["dist/serialization.d.ts"]
+    }
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": "./dist/esm/browser.js",
+      "node": "./dist/cjs/relewise-client.js",
+      "module": "./dist/esm/shared.js",
+      "default": "./dist/cjs/relewise-client.js"
+    },
+    "./serialization": {
+      "types": "./dist/serialization.d.ts",
+      "browser": "./dist/esm/serialization.js",
+      "node": "./dist/cjs/serialization.js",
+      "module": "./dist/esm/serialization.js",
+      "default": "./dist/cjs/serialization.js"
+    },
+    "./package": "./package.json",
+    "./dist": {
+      "types": "./dist/index.d.ts"
+    },
+    "./dist/index": {
+      "types": "./dist/index.d.ts"
+    },
+    "./dist/browser/relewise-client": "./dist/browser/relewise-client.js",
+    "./dist/cjs/relewise-client": "./dist/cjs/relewise-client.js",
+    "./dist/esm/relewise-client": "./dist/esm/relewise-client.js",
+    "./dist/esm/shared": "./dist/esm/shared.js",
+    "./dist/relewise.min": "./dist/relewise.min.js",
+    "./dist/tracker.min": "./dist/tracker.min.js",
+    "./*": "./*"
+  },
   "files": [
-    "dist"
+    "dist",
+    "serialization/package.json"
   ],
   "scripts": {
     "test": "jest ./tests/unit-tests",
@@ -33,11 +69,10 @@
     "dev": "rollup -c -w",
     "build": "rollup -c",
     "prebuild:types": "rimraf ./build",
-    "build:types": "tsc -p ./tsconfig.json --outDir build --declaration true && api-extractor run",
+    "build:types": "tsc -p ./tsconfig.json --outDir build --declaration true && api-extractor run && api-extractor run --config api-extractor.serialization.json",
     "clean": "rimraf ./build ./dist ./docs",
-    "gen-api": "swagger-typescript-api -p https://api.relewise.com/public/swagger.json -o src/models --modular --no-client --enum-names-as-values && node fix-exports.js",
-    "gen-api-dev": "swagger-typescript-api -p swagger.json -o src/models --modular --no-client --enum-names-as-values && node fix-exports.js",
-    "publish": "npm run gen-api && npm run build && npm run build:types"
+    "gen-api": "node tools/generate-api.cjs",
+    "publish": "npm run build && npm run build:types"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "^7.61.0",

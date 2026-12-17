@@ -1,10 +1,24 @@
+import { json, Serializer, unsupported } from './serialization';
 import version from './version';
+import { debugState, disableDebug, enableDebug, startDebug } from './debug';
 import { isInvalidTokenResponse } from './oauthChallenge';
 import { OAuthClientCredentials, OAuthTokenProvider } from './oauthTokenProvider';
 
+export type SerializationFormat = 'json' | 'messagepack';
+
+export interface MessagePackOptions {
+    /** Extra fields are logged and omitted by default. Strict rejects the request. */
+    unknownProperties?: 'warn' | 'strict' | 'ignore';
+}
+
 export interface RelewiseClientOptions {
+    /** Overrides the shared serialization default for this client. */
+    serialization?: SerializationFormat;
+    /** Overrides shared MessagePack settings for this client. JSON ignores these options. */
+    messagePack?: MessagePackOptions;
     serverUrl?: string;
-    cache?: RequestCache;
+    // Node's fetch types do not consistently expose the DOM RequestCache alias.
+    cache?: 'default' | 'force-cache' | 'no-cache' | 'no-store' | 'only-if-cached' | 'reload';
 }
 
 export interface RelewiseOAuthClientOptions extends RelewiseClientOptions {
@@ -56,25 +70,67 @@ function isValidOAuthServerUrl(serverUrl: string): boolean {
     }
 }
 
+function selectSerializer(operation: string, format: SerializationFormat | undefined, binary: Serializer) {
+    // Legacy subclasses inherit the JSON serializer unless they supply binary contracts.
+    if (format === 'messagepack' && binary === json) unsupported(operation);
+    return format === 'json' ? json : binary;
+}
+
+// A static data property would be shadowed on assignment through Tracker, Searcher, etc.
+let defaultSerialization: SerializationFormat | undefined;
+let defaultMessagePackOptions: MessagePackOptions | undefined;
+
 export abstract class RelewiseClient {
+    /** Set RelewiseClient.defaultSerialization for subsequently constructed clients. Set to undefined to restore MessagePack. */
+    public static get defaultSerialization(): SerializationFormat | undefined {
+        return defaultSerialization;
+    }
+
+    public static set defaultSerialization(value: SerializationFormat | undefined) {
+        defaultSerialization = value;
+    }
+
+    /** Shared defaults for subsequently constructed MessagePack clients. Reset with undefined. */
+    public static get defaultMessagePackOptions(): MessagePackOptions | undefined {
+        return defaultMessagePackOptions;
+    }
+
+    public static set defaultMessagePackOptions(value: MessagePackOptions | undefined) {
+        defaultMessagePackOptions = value;
+    }
+
+    /** Log SDK payloads to the console. 'session' keeps debugging enabled across page reloads. */
+    public static enableDebug(scope: 'memory' | 'session' = 'memory'): void {
+        enableDebug(scope);
+    }
+
+    /** Stop logging and clear the session setting. */
+    public static disableDebug(): void {
+        disableDebug();
+    }
+
+    private readonly serialization?: SerializationFormat;
+    private readonly unknownProperties: MessagePackOptions['unknownProperties'];
+    protected readonly messagePackSerializer: Serializer = json;
     protected readonly datasetId: string;
     protected readonly apiKey: string;
-    private readonly _serverUrl: string = 'https://api.relewise.com';
-    private readonly _urlPath: string = 'v1';
+    private readonly _serverUrl: string;
     private readonly _apiKeyHeader?: string;
     private readonly _oauthTokenProvider?: OAuthTokenProvider;
-    private readonly cache: RequestCache = 'no-cache';
+    private readonly cache: RequestCache;
 
     constructor(datasetId: string, apiKey: string, options?: RelewiseClientOptions);
     constructor(datasetId: string, credentials: OAuthClientCredentials, options: RelewiseOAuthClientOptions);
     constructor(datasetId: string, credentials: RelewiseCredentials, options?: RelewiseClientOptions) {
-        if (!datasetId) throw new Error('Dataset id cannot be null or empty. Please contact Relewise if you don\'t have an account already or would like a free demo license');
+        if (!datasetId) throw new Error('Dataset id cannot be null or empty.');
 
         this.datasetId = datasetId;
+        this.serialization = options?.serialization ?? defaultSerialization;
+        this.unknownProperties = options?.messagePack?.unknownProperties || defaultMessagePackOptions?.unknownProperties;
         this.apiKey = typeof credentials === 'string' ? credentials : '';
 
         if (typeof credentials === 'string') {
-            if (!credentials) throw new Error('API Key secret cannot be null or empty. Please contact Relewise support if you don\'t know the apiKeySecret for your datasetId.');
+            if (!credentials) throw new Error('API Key secret cannot be null or empty.');
             this._apiKeyHeader = `APIKey ${credentials}`;
         }
         else {
@@ -84,87 +140,92 @@ export abstract class RelewiseClient {
             this._oauthTokenProvider = new OAuthTokenProvider(credentials.clientId, credentials.clientSecret);
         }
 
-        if (options?.serverUrl) {
-            this._serverUrl = options.serverUrl;
-        }
-        if (options?.cache) {
-            this.cache = options.cache;
-        }
+        this._serverUrl = options?.serverUrl || 'https://api.relewise.com';
+        this.cache = options?.cache || 'no-cache';
     }
 
     public get serverUrl(): string {
         return this._serverUrl;
     }
 
-    protected async request<TRequest, TResponse>(name: string, data: TRequest, options?: RelewiseRequestOptions): Promise<TResponse | undefined> {
-        const requestUrl = this.createRequestUrl(this._serverUrl, this.datasetId, this._urlPath, name);
-        const body = JSON.stringify(data);
+    protected async request<TRequest, TResponse>(
+        name: string,
+        data: TRequest,
+        options?: RelewiseRequestOptions,
+    ): Promise<TResponse | undefined> {
+        const serializer = selectSerializer(name, this.serialization, this.messagePackSerializer);
+        const body = serializer.serialize(name, data, this.unknownProperties);
+        const { contentType } = serializer;
+        const debug = debugState.enabled && startDebug(name, data, body, contentType);
 
+        const datasetUrl = this._serverUrl.replace(/\/?$/, '/') + this.datasetId;
+        const requestUrl = datasetUrl + '/v1/' + name;
+        const signal = options?.abortSignal;
+
+        // A token refresh must resend the same bytes with the new authorization header.
+        const send = (authorization: string) => globalThis.fetch(requestUrl, {
+            method: 'POST',
+            headers: {
+                Authorization: authorization,
+                'Content-Type': contentType,
+                Accept: contentType,
+                'X-Relewise-Version': version.tag,
+            },
+            body,
+            signal,
+            keepalive: options?.keepalive,
+            cache: this.cache,
+        });
+
+        const oauth = this._oauthTokenProvider;
+        let response: Response | undefined;
         try {
-            const send = (authorization: string) => globalThis.fetch(requestUrl, {
-                method: 'POST',
-                headers: {
-                    Authorization: authorization,
-                    'Content-Type': 'application/json',
-                    'X-Relewise-Version': version.tag,
-                },
-                body,
-                signal: options?.abortSignal,
-                keepalive: options?.keepalive,
-                cache: this.cache,
-            });
-
-            let response: Response;
-            if (this._oauthTokenProvider) {
-                const tokenEndpoint = this.createRequestUrl(this._serverUrl, this.datasetId, 'oauth/token');
-                let token = await this._oauthTokenProvider.getToken(tokenEndpoint, undefined, options?.abortSignal);
+            if (oauth) {
+                const tokenEndpoint = datasetUrl + '/oauth/token';
+                let token = await oauth.getToken(tokenEndpoint, undefined, signal);
                 response = await send(`Bearer ${token.accessToken}`);
 
                 if (isInvalidTokenResponse(response)) {
-                    token = await this._oauthTokenProvider.getToken(tokenEndpoint, token.accessToken, options?.abortSignal);
+                    token = await oauth.getToken(tokenEndpoint, token.accessToken, signal);
                     response = await send(`Bearer ${token.accessToken}`);
                 }
             }
             else {
                 response = await send(this._apiKeyHeader!);
             }
-
-            if (!response.ok) {
-                let responseMessage: HttpProblemDetails | null = null;
-
-                try {
-                    responseMessage = await response.json();
-                } catch (_) {
-                }
-
-                const details = responseMessage?.detail ? `Details: ${responseMessage.detail}\n` : '';
-
-                throw new ProblemDetailsError(`Error when calling the Relewise API.\n\nTitle: ${response.statusText}\nStatus: ${response.status}\n${details}\nRead more in the details property if there is error response or look in the network tab.`, responseMessage);
-            }
-
-            return await this.parseJson<TResponse>(response);
-
         } catch (err) {
+            if (debug) debug(response?.status, 'Request failed', true);
             this.handleRequestError(err);
+        }
+
+        if (!response.ok) {
+            // Even binary requests can receive JSON problem details or an empty error body.
+            const problem: HttpProblemDetails | null = await response.json().catch(() => null);
+            const details = problem?.detail ? `Details: ${problem.detail}\n` : '';
+            const message = `Error when calling the Relewise API.\n\nTitle: ${response.statusText}\nStatus: ${response.status}\n`;
+            const hint = 'Read more in the details property if there is error response or look in the network tab.';
+            if (debug) debug(response.status, problem ?? 'HTTP error', true);
+            throw new ProblemDetailsError(message + details + '\n' + hint, problem);
+        }
+
+        try {
+            const result = await serializer.deserialize<TResponse>(name, response);
+            if (debug) debug(response.status, result);
+            return result;
+        } catch (err) {
+            if (debug) debug(response.status, 'Could not decode response', true);
+            throw err;
         }
     }
 
-    private createRequestUrl(baseUrl: string, ...segments: string[]) {
-        const joinedSegments = segments.join('/');
-        return baseUrl.endsWith('/')
-            ? baseUrl.concat(joinedSegments)
-            : baseUrl.concat('/', joinedSegments);
-    }
-
     private handleRequestError(err: unknown): never {
-        if (err instanceof ProblemDetailsError) throw err;
-        if (err instanceof DOMException) throw err;
+        if (err instanceof ProblemDetailsError || err instanceof DOMException) throw err;
 
-        let extraInfo = '';
+        let extraInfo: string;
         let possibleCause: string | null = null;
 
         if (err instanceof Error) {
-            extraInfo += `\nOriginal error: ${err.name} - ${err.message}`;
+            extraInfo = `\nOriginal error: ${err.name} - ${err.message}`;
             if ((err as any).code) {
                 extraInfo += `\nCode: ${(err as any).code}`;
             }
@@ -172,42 +233,29 @@ export abstract class RelewiseClient {
             const message = err.message.toLowerCase();
 
             if (message.includes('failed to fetch')) {
-                possibleCause = 'Failed to connect to API. Possible network outage, incorrect server URL, or CORS/preflight issue.';
+                possibleCause = 'Network outage, incorrect server URL or CORS issue.';
             }
             else if (message.includes('401') || message.includes('unauthorized')) {
-                possibleCause = 'Unauthorized: Your credentials might be missing, expired, or incorrect.';
+                possibleCause = 'Missing, expired or incorrect credentials.';
             }
             else if (message.includes('403') || message.includes('forbidden')) {
-                possibleCause = 'Forbidden: Your credentials might not have access to this dataset.';
+                possibleCause = 'No access to this dataset.';
             }
             else if (message.includes('404') || message.includes('not found')) {
-                possibleCause = 'Not Found: The Dataset ID or endpoint may be incorrect.';
+                possibleCause = 'Incorrect dataset ID or endpoint.';
             }
         }
         else {
-            extraInfo += `\nNon-Error thrown: ${JSON.stringify(err)}`;
+            extraInfo = `\nNon-Error thrown: ${JSON.stringify(err)}`;
         }
 
         const errorMessage =
             'Network error or preflight request failed.\n' +
             (possibleCause ? `Possible cause: ${possibleCause}\n` : '') +
-            'Troubleshooting steps:\n' +
-            '- Check your credentials are correct and active\n' +
-            '- Verify the Dataset ID exists and is correctly spelled\n' +
-            '- Ensure the server URL is reachable from your network\n' +
-            '- Check browser console/network tab for blocked requests or CORS issues' +
+            'Check your credentials, Dataset ID and server URL. Check the browser console for CORS issues.' +
             extraInfo;
 
         console.error(errorMessage);
         throw new Error(errorMessage);
-    }
-
-
-    private async parseJson<T>(response: Response): Promise<T | undefined> {
-        try {
-            return await response.json();
-        } catch {
-            return undefined;
-        }
     }
 }

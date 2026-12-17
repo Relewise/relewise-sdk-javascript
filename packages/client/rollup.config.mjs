@@ -6,15 +6,14 @@ import pkg from './package.json' with { type: "json" };
 import terser from '@rollup/plugin-terser';
 
 export default [
-    // browser-friendly UMD build
+    // Keep direct script URLs self-contained, including the original ESM file.
     {
         input: 'src/index.ts',
-        output: {
-            name: 'Relewise',
-            file: pkg.browser,
-            format: 'umd',
-            sourcemap: true,
-        },
+        output: [
+            { file: pkg.browser, format: 'umd', name: 'Relewise', sourcemap: true },
+            { file: 'dist/esm/relewise-client.js', format: 'es', sourcemap: true },
+            { file: 'dist/relewise.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
+        ],
         plugins: [
             typescript({ tsconfig: './tsconfig.json' }),
             json(),
@@ -23,22 +22,47 @@ export default [
         ],
     },
 
-    // CommonJS (for Node) and ES module (for bundlers) build.
+    // Both npm entries import the same codec chunk. Keep the legacy CDN files above standalone.
     {
-        input: 'src/index.ts',
+        // Both entry points ship in @relewise/client. Keep serialization/package.json in sync
+        // with the serialization outputs so older tools that ignore the root exports map
+        // can resolve @relewise/client/serialization.
+        input: { client: 'src/index.ts', serialization: 'src/serialization/integration.ts' },
         output: [
-            { file: pkg.main, format: 'cjs', sourcemap: true },
-            { file: pkg.module, format: 'es', sourcemap: true },
-	        { file: 'dist/relewise.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
+            {
+                dir: 'dist/cjs', format: 'cjs', sourcemap: true,
+                entryFileNames: entry => entry.name === 'client' ? 'relewise-client.js' : '[name].js',
+                chunkFileNames: 'codec.js',
+            },
+            {
+                dir: 'dist/esm', format: 'es', sourcemap: true,
+                entryFileNames: entry => entry.name === 'client' ? 'shared.js' : '[name].js',
+                chunkFileNames: 'codec.js',
+                // Legacy browser default imports expect the UMD namespace. Keep it separate
+                // so named imports can still discard unused clients and their contracts.
+                plugins: [{
+                    name: 'browser-entry',
+                    generateBundle() {
+                        this.emitFile({ type: 'asset', fileName: 'package.json', source: '{"type":"module"}\n' });
+                        this.emitFile({
+                            type: 'asset',
+                            fileName: 'browser.js',
+                            source: "export * from './shared.js';\nexport * as default from './shared.js';\n",
+                        });
+                    },
+                }],
+            },
         ],
-        plugins: [
-            typescript({ tsconfig: './tsconfig.json' })],
+        plugins: [typescript({ tsconfig: './tsconfig.json' })],
     },
     {
         input: 'src/tracker-minification.ts',
         output: [
-	        { file: 'dist/tracker.min.js', format: 'umd', name: 'Relewise', plugins: [terser()] },
+            { file: 'dist/tracker.min.js', format: 'umd', name: 'Relewise', plugins: [terser({ compress: { passes: 2 } })] },
         ],
-        plugins: [typescript({ tsconfig: './tsconfig.json' })],
+        plugins: [
+            typescript({ tsconfig: './tsconfig.json' }),
+            resolve(),
+        ],
     },
 ];

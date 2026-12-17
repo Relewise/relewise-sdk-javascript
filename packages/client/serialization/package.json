@@ -1,0 +1,5 @@
+{
+  "main": "../dist/cjs/serialization.js",
+  "module": "../dist/esm/serialization.js",
+  "types": "../dist/serialization.d.ts"
+}

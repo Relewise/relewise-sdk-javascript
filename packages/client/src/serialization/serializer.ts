@@ -21,8 +21,12 @@ export const json: Serializer = {
 // connection without trying to decode the body or failing an already accepted write.
 async function discardResponse(_: string, response: Response): Promise<undefined> {
     try {
-        if (response.body?.cancel) await response.body.cancel();
-        else if (response.body) await response.arrayBuffer();
+        if (response.body?.cancel) {
+            await response.body.cancel();
+        }
+        else if (response.body) {
+            await response.arrayBuffer();
+        }
     } catch {
         // The stream may have already closed.
     }

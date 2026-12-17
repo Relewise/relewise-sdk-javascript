@@ -10,12 +10,21 @@ type Browser = Window & {
 // Bundled applications may not expose the SDK itself, or may load several copies.
 function initialize(): DebugState {
     const state = { enabled: false };
-    if (typeof window === 'undefined') return state;
+
+    if (typeof window === 'undefined') {
+        return state;
+    }
+
     const browser = window as Browser;
+
     try {
         browser.Relewise ??= {};
         browser.Relewise.debug ??= { enable: enableDebug, disable: disableDebug };
-        if (browser[stateKey]) return browser[stateKey];
+
+        if (browser[stateKey]) {
+            return browser[stateKey];
+        }
+
         browser[stateKey] = state;
     } catch {
         // A host can reserve or freeze its globals. The static methods still work.
@@ -32,7 +41,11 @@ export const debugState = initialize();
 
 function setDebug(enabled: boolean, session: boolean) {
     debugState.enabled = enabled;
-    if (typeof window === 'undefined') return;
+
+    if (typeof window === 'undefined') {
+        return;
+    }
+
     try {
         if (session) window.sessionStorage.setItem(storageKey, 'true');
         else window.sessionStorage.removeItem(storageKey);
@@ -60,6 +73,7 @@ function snapshot(value: unknown) {
 export function startDebug(name: string, data: unknown, body: BodyInit, contentType: string) {
     const start = Date.now();
     const request = snapshot(data);
+
     return (status: number | undefined, result: unknown, failed = false) => {
         if (!debugState.enabled) return;
         try {

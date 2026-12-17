@@ -70,6 +70,12 @@ function isValidOAuthServerUrl(serverUrl: string): boolean {
     }
 }
 
+function selectSerializer(operation: string, format: SerializationFormat | undefined, binary: Serializer) {
+    // Legacy subclasses inherit the JSON serializer unless they supply binary contracts.
+    if (format === 'messagepack' && binary === json) unsupported(operation);
+    return format === 'json' ? json : binary;
+}
+
 // A static data property would be shadowed on assignment through Tracker, Searcher, etc.
 let defaultSerialization: SerializationFormat | undefined;
 let defaultMessagePackOptions: MessagePackOptions | undefined;
@@ -142,82 +148,84 @@ export abstract class RelewiseClient {
         return this._serverUrl;
     }
 
-    protected async request<TRequest, TResponse>(name: string, data: TRequest, options?: RelewiseRequestOptions): Promise<TResponse | undefined> {
+    protected async request<TRequest, TResponse>(
+        name: string,
+        data: TRequest,
+        options?: RelewiseRequestOptions,
+    ): Promise<TResponse | undefined> {
+        const serializer = selectSerializer(name, this.serialization, this.messagePackSerializer);
+        const body = serializer.serialize(name, data, this.unknownProperties);
+        const { contentType } = serializer;
+        const debug = debugState.enabled && startDebug(name, data, body, contentType);
+
         const datasetUrl = this._serverUrl.replace(/\/?$/, '/') + this.datasetId;
         const requestUrl = datasetUrl + '/v1/' + name;
-        // Legacy subclasses without binary contracts default to JSON. An explicit choice always wins.
-        const serializer = this.serialization === 'json' ? json : this.messagePackSerializer;
-        if (serializer === json && this.serialization === 'messagepack') unsupported(name);
-        const body = serializer.serialize(name, data, this.unknownProperties);
-        const debug = debugState.enabled ? startDebug(name, data, body, serializer.contentType) : undefined;
+        const signal = options?.abortSignal;
+
+        // A token refresh must resend the same bytes with the new authorization header.
+        const send = (authorization: string) => globalThis.fetch(requestUrl, {
+            method: 'POST',
+            headers: {
+                Authorization: authorization,
+                'Content-Type': contentType,
+                Accept: contentType,
+                'X-Relewise-Version': version.tag,
+            },
+            body,
+            signal,
+            keepalive: options?.keepalive,
+            cache: this.cache,
+        });
+
+        const oauth = this._oauthTokenProvider;
         let response: Response | undefined;
-
         try {
-            const send = (authorization: string) => globalThis.fetch(requestUrl, {
-                method: 'POST',
-                headers: {
-                    Authorization: authorization,
-                    'Content-Type': serializer.contentType,
-                    Accept: serializer.contentType,
-                    'X-Relewise-Version': version.tag,
-                },
-                body,
-                signal: options?.abortSignal,
-                keepalive: options?.keepalive,
-                cache: this.cache,
-            });
-
-            if (this._oauthTokenProvider) {
+            if (oauth) {
                 const tokenEndpoint = datasetUrl + '/oauth/token';
-                let token = await this._oauthTokenProvider.getToken(tokenEndpoint, undefined, options?.abortSignal);
+                let token = await oauth.getToken(tokenEndpoint, undefined, signal);
                 response = await send(`Bearer ${token.accessToken}`);
 
                 if (isInvalidTokenResponse(response)) {
-                    token = await this._oauthTokenProvider.getToken(tokenEndpoint, token.accessToken, options?.abortSignal);
+                    token = await oauth.getToken(tokenEndpoint, token.accessToken, signal);
                     response = await send(`Bearer ${token.accessToken}`);
                 }
             }
             else {
                 response = await send(this._apiKeyHeader!);
             }
-
-            if (!response.ok) {
-                let responseMessage: HttpProblemDetails | null = null;
-
-                try {
-                    responseMessage = await response.json();
-                } catch (_) {
-                }
-
-                const details = responseMessage?.detail ? `Details: ${responseMessage.detail}\n` : '';
-
-                throw new ProblemDetailsError(`Error when calling the Relewise API.\n\nTitle: ${response.statusText}\nStatus: ${response.status}\n${details}\nRead more in the details property if there is error response or look in the network tab.`, responseMessage);
-            }
         } catch (err) {
-            debug?.(response?.status, err instanceof ProblemDetailsError ? err.details ?? 'HTTP error' : 'Request failed', true);
+            if (debug) debug(response?.status, 'Request failed', true);
             this.handleRequestError(err);
         }
 
-        if (!debug) return serializer.deserialize<TResponse>(name, response);
+        if (!response.ok) {
+            // Even binary requests can receive JSON problem details or an empty error body.
+            const problem: HttpProblemDetails | null = await response.json().catch(() => null);
+            const details = problem?.detail ? `Details: ${problem.detail}\n` : '';
+            const message = `Error when calling the Relewise API.\n\nTitle: ${response.statusText}\nStatus: ${response.status}\n`;
+            const hint = 'Read more in the details property if there is error response or look in the network tab.';
+            if (debug) debug(response.status, problem ?? 'HTTP error', true);
+            throw new ProblemDetailsError(message + details + '\n' + hint, problem);
+        }
+
         try {
             const result = await serializer.deserialize<TResponse>(name, response);
-            debug(response.status, result);
+            if (debug) debug(response.status, result);
             return result;
         } catch (err) {
-            debug(response.status, 'Could not decode response', true);
+            if (debug) debug(response.status, 'Could not decode response', true);
             throw err;
         }
     }
 
     private handleRequestError(err: unknown): never {
-        if (err instanceof ProblemDetailsError) throw err;
-        if (err instanceof DOMException) throw err;
+        if (err instanceof ProblemDetailsError || err instanceof DOMException) throw err;
 
-        let extraInfo = '';
+        let extraInfo: string;
         let possibleCause: string | null = null;
 
         if (err instanceof Error) {
-            extraInfo += `\nOriginal error: ${err.name} - ${err.message}`;
+            extraInfo = `\nOriginal error: ${err.name} - ${err.message}`;
             if ((err as any).code) {
                 extraInfo += `\nCode: ${(err as any).code}`;
             }
@@ -238,7 +246,7 @@ export abstract class RelewiseClient {
             }
         }
         else {
-            extraInfo += `\nNon-Error thrown: ${JSON.stringify(err)}`;
+            extraInfo = `\nNon-Error thrown: ${JSON.stringify(err)}`;
         }
 
         const errorMessage =
